@@ -23,3 +23,12 @@ test('reject wrong type, client, scope or subject',async()=>{
   for(const patch of [{typ:'ID'},{azoid:'other'},{scope:'unidesk:demo.extra'},{sub:''}])
     assert.equal(await fixture({...claims,...patch})('valid',context),null);
 });
+test('fail closed on verifier failure or missing membership',async()=>{
+  assert.equal(await fixture()('invalid',context),null);
+  assert.equal(await fixture(claims,async()=>null)('valid',context),null);
+  assert.equal(await fixture(claims,async()=>{throw Error()})('valid',context),null);
+});
+test('reject resource or issuer mismatch',async()=>{
+  assert.equal(await fixture()('valid',{...context,resource:'https://other.test'}),null);
+  assert.equal(await fixture()('valid',{...context,issuer:'https://other.test'}),null);
+});
