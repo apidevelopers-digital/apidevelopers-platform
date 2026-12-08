@@ -17,10 +17,10 @@ function fixture(payload=claims, resolveTenant=async()=> 'trusted-tenant') {
   return createKeycloakVerifier({issuer,resource,clientId,jose,resolveTenant});
 }
 test('server tenant resolution, never token tenant',async()=>{
-  assert.deepEqual(await fixture()('valid',context),{tenantId:'rusted-tenant',userId:'user-1',scopes:['unidesk:demo']});
+  assert.deepEqual(await fixture()('valid',context),{tenantId:'trusted-tenant',userId:'user-1',scopes:['unidesk:demo']});
 });
 test('reject wrong type, client, scope or subject',async()=>{
-  for(const patch of [{typ:'ID'},{azoid:'other'},{scope:'unidesk:demo.extra'},{sub:''}])
+  for(const patch of [{typ:'ID'},{azp:'other'},{scope:'unidesk:demo.extra'},{sub:''}])
     assert.equal(await fixture({...claims,...patch})('valid',context),null);
 });
 test('fail closed on verifier failure or missing membership',async()=>{
