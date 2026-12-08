@@ -1,0 +1,42 @@
+name: UniDesk SDK smoke
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/chatgpt-plugins/unidesk/**'
+      - '.github/workflows/unidesk-sdk-smoke.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/unidesk-ai-web-operator'
+    runs-on:
+      group: organization-macos-ci
+      labels: [self-hosted, macOS, X64]
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/chatgpt-plugins/unidesk
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve and audit dependencies
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          npm audit --audit-level=high --registry=https://registry.npmjs.org
+      - name: Install without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+      - name: Run SDK and JWT smoke test
+        run: node --test sdk-smoke.integration.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unidesk-sdk-lockfile
+          path: apps/chatgpt-plugins/unidesk/package-lock.json
+          retention-days: 7
