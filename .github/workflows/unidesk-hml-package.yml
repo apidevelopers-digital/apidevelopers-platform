@@ -1,0 +1,58 @@
+name: UniDesk HML package
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/unidesk-hml-package.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/unidesk-ai-web-operator'
+    runs-on:
+      group: organization-macos-ci
+      labels: [self-hosted, macOS, X64]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6301075b829b09c409e77cbbff92740715c9db72
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: unidesk-sdk-lockfile
+          run-id: 48189662655
+          github-token: ${{ github.token }}
+          path: apps/chatgpt-plugins/unidesk
+      - name: Verify and package source
+        working-directory: apps/chatgpt-plugins/unidesk
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f package-lock.json
+          npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          npm audit --audit-level=high --registry=https://registry.npmjs.org
+          npm test
+          node --test sdk-smoke.integration.mjs
+          git diff --exit-code -- package.json
+          stage=$(mktemp -d)
+          trap 'rm -rf "$stage"' EXIT
+          mkdir -p "$stage/unidesk"
+          cp package.json package-lock.json HML_RUNBOOK.md README.md ./*.mjs "$stage/unidesk/"
+          printf '%s\n' 'source_commit=6301075b829b09c409e77cbbff92740715c9db72' 'lockfile_run=48189662655' 'mode=demo' > "$stage/unidesk/BUILD.txt"
+          (cd "$stage/unidesk" && shasum -a 256 *.mjs package*.json *.md BUILD.txt > SHA256SUMS)
+          tar -czf "$RUNNER_TEMP/unidesk-hml.tar.gz" -C "$stage" unidesk
+          (cd "$RUNNER_TEMP" && shasum -a 256 unidesk-hml.tar.gz > unidesk-hml.tar.gz.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unidesk-hml-package
+          path: |
+            ${{ runner.temp }}/unidesk-hml.tar.gz
+            ${{ runner.temp }}/unidesk-hml.tar.gz.sha256
+            apps/chatgpt-plugins/unidesk/package-lock.json
+          if-no-files-found: error
+          retention-days: 14
