@@ -58,6 +58,8 @@ export async function startDemo(env = process.env) {
     throw Error('INVALID_CONFIG');
   const port = Number(env.UNIDESK_PORT || 8787);
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('INVALID_PORT');
+  const bind = env.UNIDESK_BIND || '127.0.0.1';
+  if (!['127.0.0.1', '0.0.0.0'].includes(bind)) throw Error('INVALID_BIND');
   const { createDemoRuntime } = await import('./runtime.mjs');
   const { Server } = await import('@modelcontextprotocol/sdk/server/index.js');
   const { StreamableHTTPServerTransport } = await import('@modelcontextprotocol/sdk/server/streamableHttp.js');
@@ -67,7 +69,7 @@ export async function startDemo(env = process.env) {
     sdk: { Server, StreamableHTTPServerTransport, ListToolsRequestSchema, CallToolRequestSchema },
     resolveTenant: async ({ subject }) => map.get(subject) || null });
   const server = createHttpServer(runtime, { port });
-  server.listen(port, '127.0.0.1');
+  server.listen(port, bind);
   return server;
 }
 
