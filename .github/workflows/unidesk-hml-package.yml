@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 6301075b829b09c409e77cbbff92740715c9db72
+          ref: 992b7e3ab43ca61628289254b67607010f170f0c
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -42,11 +42,11 @@ jobs:
           stage=$(mktemp -d)
           trap 'rm -rf "$stage"' EXIT
           mkdir -p "$stage/unidesk"
-          cp package.json package-lock.json HML_RUNBOOK.md README.md ./*.mjs "$stage/unidesk/"
-          printf '%s\n' 'source_commit=6301075b829b09c409e77cbbff92740715c9db72' 'lockfile_run=48189662655' 'mode=demo' > "$stage/unidesk/BUILD.txt"
-          (cd "$stage/unidesk" && shasum -a 256 *.mjs package*.json *.md BUILD.txt > SHA256SUMS)
+          cp package.json package-lock.json HML_RUNBOOK.md README.md DEPLOY_HML.md Dockerfile.hml compose.hml.yaml Caddyfile.hml ./*.mjs "$stage/unidesk/"
+          printf '%s\n' 'source_commit=992b7e3ab43ca61628289254b67607010f170f0c' 'lockfile_run=48189662655' 'mode=demo' 'docker_build=not_validated' 'caddy_config=not_validated' > "$stage/unidesk/BUILD.txt"
+          (cd "$stage/unidesk" && shasum -a 256 *.mjs package*.json *.md Dockerfile.hml compose.hml.yaml Caddyfile.hml BUILD.txt > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
           tar -czf "$RUNNER_TEMP/unidesk-hml.tar.gz" -C "$stage" unidesk
-          (cd "$RUNNER_TEMP" && shasum -a 256 unidesk-hml.tar.gz > unidesk-hml.tar.gz.sha256)
+          (cd "$RUNNER_TEMP" && shasum -a 256 unidesk-hml.tar.gz > unidesk-hml.tar.gz.sha256 && shasum -a 256 -c unidesk-hml.tar.gz.sha256)
       - uses: actions/upload-artifact@v4
         with:
           name: unidesk-hml-package
