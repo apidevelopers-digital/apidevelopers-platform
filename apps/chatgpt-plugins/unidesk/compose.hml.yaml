@@ -1,0 +1,38 @@
+services:
+  unidesk-mcp-hml:
+    build:
+      context: .
+      dockerfile: Dockerfile.hml
+      args:
+        NODE_IMAGE: "${UNIDESK_NODE_IMAGE:?approved node image digest required}"
+    environment:
+      UNIDESK_DEMO_ENABLED: "${UNIDESK_DEMO_ENABLED:-false}"
+      UNIDESK_BIND: "0.0.0.0"
+      UNIDESK_PORT: "8787"
+      UNIDESK_ISSUER: "${UNIDESK_ISSUER:?issuer required}"
+      UNIDESK_RESOURCE: "https://unidesk-hml.apidevelopers.digital/mcp"
+      UNIDESK_CLIENT_ID: "unidesk-mcp"
+      UNIDESK_MEMBERSHIPS: "${UNIDESK_MEMBERSHIPS:?membership required}"
+    networks:
+      - proxy
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 0.5
+    pids_limit: 128
+    init: true
+    restart: "no"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+networks:
+  proxy:
+    external: true
+    name: "${UNIDESK_PROXY_NETWORK:?approved dedicated proxy network required}"
