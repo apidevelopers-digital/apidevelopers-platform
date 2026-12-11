@@ -1,0 +1,12 @@
+*
+!Dockerfile.browser-lab
+!requirements.lab.txt
+!app/
+!app/**
+app/node_modules
+app/**/__pycache__
+!npm-cache/
+!npm-cache/_cacache/
+!npm-cache/_cacache/content-v2/
+!npm-cache/_cacache/content-v2/sha512/
+!npm-cache/_cacache/content-v2/sha512/**

@@ -1,0 +1,78 @@
+uni.desk Browser Live BL-02 | Offline validation
+BASE_SHA=bc853d6ff8f65d97e04b90a6bac7bc18e19e6759
+NODE=v22.16.0
+SDK=1.32.2
+JOSE=6.3.0
+LOCK_SHA256=bba4b4b9b57763de63f47ca11b1ceed003e282713942280db16908bf61bab543
+SDK_EXPORT_SHA256=77f7d55134d77ee4f8db0bf8ea5bfd3636e6d2e1535fcd334eb2572f1eaa9263
+BL02_PACKAGE_SHA256=2f162480069380c2f1c2b5793b1315fdc5503a86f1be2efadc88420f39119f47
+DEPENDENCY_ENTRIES=95
+UNIQUE_TARBALLS_VERIFIED_SHA512=92
+PACKAGE_JSON_AND_LOCK_MATCH_BASELINE=true
+BL02_MANIFEST=PASS
+PATCH_CHECK=PASS
+NPM_CI_OFFLINE_IGNORE_SCRIPTS=PASS
+
+=== REAL SDK + FIXTURE WORKER ===
+EXIT=0
+TAP version 13
+# DISABLED_DEFAULT_FIVE_TOOLS=PASS
+# OWNER_TEN_TOOLS_AND_UI_RESOURCE=PASS
+# UNAUTHORIZED_WORKER_CALLS=0
+# CANONICAL_MISSION_AND_EMAIL_DEMO_PRESERVED=PASS
+# BROWSER_LIFECYCLE=PASS
+# SDK_MODE=real
+# WORKER_MODE=fixture
+# EXTERNAL_BROWSING=false
+# CHATGPT_WIDGET_REAL=PENDING
+# Subtest: BL-02 signed JWT, HTTP adapter, resources and browser lifecycle
+ok 1 - BL-02 signed JWT, HTTP adapter, resources and browser lifecycle
+  ---
+  duration_ms: 937.192495
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1452.605018
+
+=== REAL SDK + CHROMIUM WORKER ===
+EXIT=0
+TAP version 13
+# DISABLED_DEFAULT_FIVE_TOOLS=PASS
+# OWNER_TEN_TOOLS_AND_UI_RESOURCE=PASS
+# UNAUTHORIZED_WORKER_CALLS=0
+# CANONICAL_MISSION_AND_EMAIL_DEMO_PRESERVED=PASS
+# BROWSER_LIFECYCLE=PASS
+# SDK_MODE=real
+# WORKER_MODE=chromium
+# EXTERNAL_BROWSING=false
+# CHATGPT_WIDGET_REAL=PENDING
+# Subtest: BL-02 signed JWT, HTTP adapter, resources and browser lifecycle
+ok 1 - BL-02 signed JWT, HTTP adapter, resources and browser lifecycle
+  ---
+  duration_ms: 3519.330178
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4504.956838
+
+Scope: offline synthetic pages; locally signed JWT and local JWKS; real SDK server transport exercised via JSON-RPC HTTP. No actual ChatGPT host, live Keycloak, external navigation, or remote deployment validated.
+GitHub PR #780 read during this turn: open, draft, head unchanged, mergeable_state clean. No remote write.
+Packaging blocker: current candidate startDemo requires Linux and loopback bind; deployed container uses separate reverse proxy network. Existing distroless Node image cannot run Python/Chromium worker without packaging changes. Prepare and audit isolated Linux image and private ingress before requesting activation.
+ACTIVATION_READY=false
+GITHUB_MODIFIED=false
+PRODUCTION_MODIFIED=false
+KEYCLOAK_MODIFIED=false

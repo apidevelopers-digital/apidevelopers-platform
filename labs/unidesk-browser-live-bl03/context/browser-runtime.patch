@@ -1,0 +1,160 @@
+--- a/keycloak-auth.mjs
++++ b/keycloak-auth.mjs
+@@ -1,11 +1,13 @@
+ // Keycloak JWT verification adapter. No live endpoint or credentials.
+-export function createKeycloakVerifier({issuer, resource, clientId, jose, resolveTenant}) {
++export function createKeycloakVerifier({issuer, resource, clientId, jose, resolveTenant, browserOwner}) {
+   for (const value of [issuer, resource]) {
+     const u = new URL(value);
+     if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash || value.endsWith('/'))
+       throw new Error('INVALID_URL');
+   }
+   if (!clientId || typeof resolveTenant !== 'function') throw new Error('INVALID_CONFIG');
++  const owner=browserOwner ? Object.freeze({userId:browserOwner.userId,tenantId:browserOwner.tenantId}) : null;
++  if(owner && !['userId','tenantId'].every(k=>typeof owner[k]==='string' && owner[k].trim())) throw Error('BROWSER_OWNER_INVALID');
+   const keys = jose.createRemoteJWKSet(new URL(issuer + '/protocol/openid-connect/certs'));
+   return async function verifyToken(token, context) {
+     try {
+@@ -19,7 +21,10 @@
+       if (typeof p.scope !== 'string' || !p.scope.split(/\s+/).includes('unidesk:demo')) return null;
+       const tenantId = await resolveTenant({issuer, subject: p.sub});
+       if (typeof tenantId !== 'string' || !tenantId.trim()) return null;
+-      return Object.freeze({tenantId, userId: p.sub, scopes: Object.freeze(['unidesk:demo'])});
++      const scopes=['unidesk:demo'];
++      if(owner && p.sub===owner.userId && tenantId===owner.tenantId &&
++          p.scope.split(/\s+/).includes('unidesk:browser.lab')) scopes.push('unidesk:browser.lab');
++      return Object.freeze({tenantId, userId: p.sub, scopes: Object.freeze(scopes)});
+     } catch {
+       return null;
+     }
+--- a/mcp-http.mjs
++++ b/mcp-http.mjs
+@@ -1,12 +1,17 @@
+ // Development adapter. No listener or live provider is enabled.
+ import { listTools, createToolDispatcher } from './mcp-tools.mjs';
++import {configureBrowserLab, browserLabAccess, createBrowserLab, BROWSER_SCOPE} from './browser-live/browser-lab-config.mjs';
+ 
+-export function createMcpAdapter({ engine, verifyToken, sdk, resource, issuer }) {
++export function createMcpAdapter({ engine, verifyToken, sdk, resource, issuer, browserLab }) {
+   for (const url of [resource, issuer]) {
+     if (!url || new URL(url).protocol !== 'https:') throw Error('HTTPS_REQUIRED');
+   }
++  const cfg=configureBrowserLab(browserLab);
++  if(cfg.enabled && (!sdk.ListResourcesRequestSchema || !sdk.ReadResourceRequestSchema || !sdk.McpError || !sdk.ErrorCode))
++    throw Error('BROWSER_RESOURCE_SDK_REQUIRED');
++  const browser=createBrowserLab(cfg);
+   const metadata = Object.freeze({ resource, authorization_servers: [issuer],
+-    scopes_supported: ['unidesk:demo'], bearer_methods_supported: ['header'] });
++    scopes_supported: cfg.enabled ? ['unidesk:demo', BROWSER_SCOPE] : ['unidesk:demo'], bearer_methods_supported: ['header'] });
+   const call = createToolDispatcher({ engine, verifyRequest: async context => context });
+   const tools = listTools().map(t => ({ ...t,
+     securitySchemes: [{ type: 'oauth2', scopes: ['unidesk:demo'] }],
+@@ -19,7 +24,7 @@
+       if (!actor || !Array.isArray(actor.scopes) || !actor.scopes.includes('unidesk:demo') ||
+         !['tenantId','userId'].every(k => typeof actor[k] === 'string' && actor[k].trim())) return null;
+       return Object.freeze({ tenantId: actor.tenantId, userId: actor.userId,
+-        scopes: Object.freeze(['unidesk:demo']) });
++        scopes: Object.freeze(browserLabAccess(cfg,actor) ? ['unidesk:demo', BROWSER_SCOPE] : ['unidesk:demo']) });
+     } catch { return null; }
+   }
+   async function handle(req, res, body) {
+@@ -31,11 +36,29 @@
+         'Cache-Control': 'no-store' });
+       return res.end();
+     }
++    const allowed=browserLabAccess(cfg,actor);
++    const securitySchemes=[{type:'oauth2',scopes:['unidesk:demo',BROWSER_SCOPE]}];
++    const browserTools=browser.listTools(actor).map(t=>({...t,securitySchemes,
++      _meta:{...t._meta,securitySchemes}}));
+     const server = new sdk.Server({ name: 'uni.desk', version: '0.1.0' },
+-      { capabilities: { tools: {} } });
+-    server.setRequestHandler(sdk.ListToolsRequestSchema, async () => ({ tools }));
+-    server.setRequestHandler(sdk.CallToolRequestSchema, async ({ params }) =>
+-      call(params.name, params.arguments ?? {}, actor));
++      { capabilities: { tools: {}, ...(cfg.enabled ? {resources:{}} : {}) } });
++    server.setRequestHandler(sdk.ListToolsRequestSchema, async () => ({ tools:[...tools,...browserTools] }));
++    server.setRequestHandler(sdk.CallToolRequestSchema, async ({params}) => {
++      if(typeof params.name==='string' && params.name.startsWith('browser_')){
++        try {
++          if(!allowed) throw Error('REQUEST_REJECTED');
++          return await browser.callTool(actor,params.name,params.arguments??{});
++        } catch {return {isError:true,content:[{type:'text',text:'REQUEST_REJECTED'}]};}
++      }
++      return call(params.name,params.arguments??{},actor);
++    });
++    if(cfg.enabled){
++      server.setRequestHandler(sdk.ListResourcesRequestSchema,async()=>({resources:browser.listResources(actor)}));
++      server.setRequestHandler(sdk.ReadResourceRequestSchema,async({params})=>{
++        try {return browser.readResource(actor,params.uri);}
++        catch {throw new sdk.McpError(sdk.ErrorCode.InvalidParams,'Resource unavailable');}
++      });
++    }
+     const transport = new sdk.StreamableHTTPServerTransport({
+       sessionIdGenerator: undefined, enableJsonResponse: true });
+     res.once('close', () => { void server.close().catch(() => {}); });
+--- a/runtime.mjs
++++ b/runtime.mjs
+@@ -1,9 +1,10 @@
+ import { createMissionEngine } from './mission-engine.mjs';
+ import { createKeycloakVerifier } from './keycloak-auth.mjs';
+ import { createMcpAdapter } from './mcp-http.mjs';
++import {configureBrowserLab} from './browser-live/browser-lab-config.mjs';
+ 
+ // Composition only. No listener, live provider, or default membership.
+-export function createDemoRuntime({ issuer, resource, clientId, jose, sdk, resolveTenant }) {
++export function createDemoRuntime({ issuer, resource, clientId, jose, sdk, resolveTenant, browserLab }) {
+   if (typeof resolveTenant !== 'function') throw new Error('MEMBERSHIP_REQUIRED');
+   for (const name of ['Server', 'StreamableHTTPServerTransport']) {
+     if (typeof sdk?.[name] !== 'function') throw new Error('MCP_SDK_REQUIRED');
+@@ -12,8 +13,9 @@
+     throw new Error('MCP_SCHEMAS_REQUIRED');
+   if (typeof jose?.jwtVerify !== 'function' || typeof jose?.createRemoteJWKSet !== 'function')
+     throw new Error('JOSE_REQUIRED');
+-  const verifyToken = createKeycloakVerifier({ issuer, resource, clientId, jose, resolveTenant });
++  const cfg=configureBrowserLab(browserLab);
++  const verifyToken = createKeycloakVerifier({ issuer, resource, clientId, jose, resolveTenant, browserOwner:cfg.owner });
+   const engine = createMissionEngine();
+-  const { metadata, handle } = createMcpAdapter({ engine, verifyToken, sdk, resource, issuer });
+-  return Object.freeze({ metadata, handle });
++  const { metadata, handle } = createMcpAdapter({ engine, verifyToken, sdk, resource, issuer, browserLab:cfg });
++  return Object.freeze({ metadata, handle, ...(cfg.enabled ? {dispose:()=>cfg.worker.stop()} : {}) });
+ }
+--- a/server.mjs
++++ b/server.mjs
+@@ -63,14 +63,30 @@
+   const { createDemoRuntime } = await import('./runtime.mjs');
+   const { Server } = await import('@modelcontextprotocol/sdk/server/index.js');
+   const { StreamableHTTPServerTransport } = await import('@modelcontextprotocol/sdk/server/streamableHttp.js');
+-  const { ListToolsRequestSchema, CallToolRequestSchema } = await import('@modelcontextprotocol/sdk/types.js');
++  const { ListToolsRequestSchema, CallToolRequestSchema, ListResourcesRequestSchema, ReadResourceRequestSchema, McpError, ErrorCode } = await import('@modelcontextprotocol/sdk/types.js');
+   const jose = await import('jose');
+-  const runtime = createDemoRuntime({ issuer, resource, clientId, jose,
+-    sdk: { Server, StreamableHTTPServerTransport, ListToolsRequestSchema, CallToolRequestSchema },
++  let browserLab;
++  if(env.UNIDESK_BROWSER_LAB_ENABLED==='true'){
++    if(process.platform!=='linux' || bind!=='127.0.0.1') throw Error('BROWSER_LAB_LOCAL_LINUX_ONLY');
++    const subject=env.UNIDESK_BROWSER_LAB_OWNER_SUBJECT;
++    if(!subject || !map.has(subject)) throw Error('BROWSER_OWNER_MEMBERSHIP_REQUIRED');
++    const {createWorker}=await import('./browser-live/browser-live.mjs');
++    const worker=createWorker({python:env.UNIDESK_BROWSER_LAB_PYTHON,chromium:env.UNIDESK_BROWSER_LAB_CHROMIUM});
++    browserLab={enabled:true,owner:{userId:subject,tenantId:map.get(subject)},worker};
++  }
++  let runtime;
++  try{
++    runtime = createDemoRuntime({ issuer, resource, clientId, jose, browserLab,
++    sdk: { Server, StreamableHTTPServerTransport, ListToolsRequestSchema, CallToolRequestSchema, ListResourcesRequestSchema, ReadResourceRequestSchema, McpError, ErrorCode },
+     resolveTenant: async ({ subject }) => map.get(subject) || null });
+-  const server = createHttpServer(runtime, { port });
+-  server.listen(port, bind);
+-  return server;
++    const server = createHttpServer(runtime, { port });
++    if(browserLab){
++      server.once('close',()=>runtime.dispose());
++      server.once('error',()=>runtime.dispose());
++    }
++    server.listen(port, bind);
++    return server;
++  }catch(err){browserLab?.worker.stop();throw err;}
+ }
+ 
+ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

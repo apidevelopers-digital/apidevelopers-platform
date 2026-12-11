@@ -1,0 +1,56 @@
+BL03_SOURCE_PATCH=PASS
+NPM_CI_OFFLINE=PASS
+NPM_DEPENDENCIES=95
+NPM_UNIQUE_TARBALLS=92
+NODE=v22.16.0
+CHROMIUM=Chromium 144.0.7559.96 built on Debian GNU/Linux 13 (trixie)
+PLAYWRIGHT=1.57.0
+TAP version 13
+# DISABLED_DEFAULT_FIVE_TOOLS=PASS
+# OWNER_TEN_TOOLS_AND_UI_RESOURCE=PASS
+# UNAUTHORIZED_WORKER_CALLS=0
+# CANONICAL_MISSION_AND_EMAIL_DEMO_PRESERVED=PASS
+# BROWSER_LIFECYCLE=PASS
+# SDK_MODE=real
+# WORKER_MODE=chromium
+# EXTERNAL_BROWSING=false
+# CHATGPT_WIDGET_REAL=PENDING
+# Subtest: BL-02 signed JWT, HTTP adapter, resources and browser lifecycle
+ok 1 - BL-02 signed JWT, HTTP adapter, resources and browser lifecycle
+  ---
+  duration_ms: 3611.308616
+  type: 'test'
+  ...
+# Subtest: disabled default and no browser resources
+ok 2 - disabled default and no browser resources
+  ---
+  duration_ms: 1.952181
+  type: 'test'
+  ...
+# Subtest: owner, scope, resource and input validation before worker
+ok 3 - owner, scope, resource and input validation before worker
+  ---
+  duration_ms: 1.658748
+  type: 'test'
+  ...
+# REAL_CHROMIUM_OFFLINE_SESSION=PASS
+# Subtest: actual sandboxed Chromium: start, navigate, capture, reject foreign session, close
+ok 4 - actual sandboxed Chromium: start, navigate, capture, reject foreign session, close
+  ---
+  duration_ms: 3593.79722
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4595.843142
+
+DOCKER_AVAILABLE=false
+DOCKER_BUILD=PENDING
+DOCKER_RUNTIME_TEST=PENDING
+ACTIVATION_READY=false

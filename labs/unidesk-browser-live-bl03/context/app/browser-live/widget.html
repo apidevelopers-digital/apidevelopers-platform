@@ -1,0 +1,58 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+:root{color-scheme:light dark;font:14px system-ui,sans-serif}body{margin:0;padding:12px}
+header,nav,footer{display:flex;gap:8px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}
+h2{font-size:17px;margin:0}small{opacity:.7}nav{margin:12px 0}button,select{font:inherit;padding:8px 12px;border:1px solid #87919b;border-radius:8px;background:transparent;color:inherit}button:disabled{opacity:.4}
+select{flex:1;min-width:180px}figure{margin:0;min-height:160px;background:#e9edf1;border-radius:10px;overflow:hidden;display:grid;place-items:center}img{width:100%;height:auto;display:block}img[hidden]{display:none}footer{justify-content:space-between;padding-top:10px}.muted{opacity:.7}#error{color:#b94b39}#status{font-weight:600}
+</style></head><body>
+<header><div><h2>uni.desk | Browser Live</h2><small>Laboratório · navegação sintética</small></div><span id="status">Conectando…</span></header>
+<nav><select id="url" aria-label="Página"><option>https://browser.example.invalid/</option><option>https://browser.example.invalid/reports</option></select><button id="go" disabled>Abrir</button><button id="refresh" disabled>Atualizar</button><button id="pause" disabled>Iniciar atualização</button><button id="close" disabled>Encerrar</button></nav>
+<figure><img id="frame" alt="Captura atual do Chromium" hidden><span id="empty">Aguardando sessão</span></figure><footer><span id="caption" class="muted"></span><span id="error" role="status"></span></footer>
+<script>
+const $=id=>document.getElementById(id);
+let id=0,pending=new Map(),session=null,seq=0,busy=false,playing=false,clock=null,ready=false,closed=false,initial=null;
+function notify(method,params){parent.postMessage({jsonrpc:'2.0',method,params},'*')}
+function rpc(method,params){return new Promise((resolve,reject)=>{
+ const n=++id;const timeout=setTimeout(()=>{pending.delete(n);reject(Error('timeout'))},22000);
+ pending.set(n,{resolve,reject,timeout});parent.postMessage({jsonrpc:'2.0',id:n,method,params},'*');
+})}
+function controls(){for(const k of ['go','refresh','pause','close'])$(k).disabled=!ready||!session||busy||closed;$('pause').textContent=playing?'Pausar atualização':'Iniciar atualização'}
+function halt(){playing=false;clearTimeout(clock);controls()}
+function render(result){
+ const s=result?.structuredContent;if(!s||s.synthetic!==true||typeof s.sessionId!=='string'||closed)return;
+ if(session && s.sessionId!==session)return;
+ if(s.state==='closed'){closed=true;halt();$('status').textContent='Encerrado';$('frame').removeAttribute('src');$('frame').hidden=true;$('empty').hidden=false;$('empty').textContent='Sessão encerrada';return}
+ if(s.state!=='active'||!Number.isInteger(s.sequence)||s.sequence<seq)return;
+ session=s.sessionId;seq=s.sequence;$('status').textContent='Sessão ativa';
+ $('url').value=s.url;$('caption').textContent=`Quadro ${seq} · ${s.remainingSeconds}s restantes`;
+ const b=result?._meta?.jpegBase64;
+ if(typeof b==='string'&&b.length<=400000&&/^[A-Za-z0-9+/]+={0,2}$/.test(b)){
+  $('frame').src='data:image/jpeg;base64,'+b;$('frame').hidden=false;$('empty').hidden=true;
+ }
+ controls();
+}
+addEventListener('message',e=>{
+ if(e.source!==parent||e.data?.jsonrpc!=='2.0')return;
+ const m=e.data;
+ if(typeof m.id==='number'&&pending.has(m.id)){
+  const p=pending.get(m.id);pending.delete(m.id);clearTimeout(p.timeout);m.error?p.reject(Error('bridge')):p.resolve(m.result);
+ }else if(m.method==='ui/notifications/tool-result'){initial=m.params;render(initial);}
+});
+async function call(name,args){
+ if(busy||!ready||!session||closed)return;
+ busy=true;controls();$('error').textContent='';
+ try{const r=await rpc('tools/call',{name,arguments:{sessionId:session,...args}});if(r?.isError||!r?.structuredContent)throw Error();render(r)}
+ catch{halt();$('error').textContent='Falha ou sessão expirada.';$('status').textContent='Atualização interrompida'}
+ finally{busy=false;controls()}
+}
+async function tick(){if(!playing||closed)return;await call('browser_frame',{});if(playing)clock=setTimeout(tick,2000)}
+$('go').onclick=()=>call('browser_navigate',{url:$('url').value});
+$('refresh').onclick=()=>call('browser_frame',{});
+$('close').onclick=()=>{halt();call('browser_close',{})};
+$('pause').onclick=()=>{if(playing)halt();else{playing=true;controls();clock=setTimeout(tick,2000)}};
+addEventListener('pagehide',halt);
+(async()=>{try{
+ if(parent===window){$('status').textContent='Requer host MCP Apps';return}
+ await rpc('ui/initialize',{appInfo:{name:'unidesk-browser-live',version:'0.1.0'},appCapabilities:{},protocolVersion:'2026-01-26'});
+ notify('ui/notifications/initialized',{});ready=true;$('status').textContent=session?'Sessão ativa':'Aguardando sessão';controls();
+}catch{$('status').textContent='Host indisponível'}})();
+</script></body></html>

@@ -1,0 +1,27 @@
+# BL-03 lab image only. No production listener, credentials, or ingress.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE} AS deps
+WORKDIR /app
+COPY app/package.json app/package-lock.json ./
+COPY npm-cache /opt/offline-npm
+RUN npm ci --offline --ignore-scripts --no-audit --no-fund --cache /opt/offline-npm
+
+FROM ${BASE_IMAGE} AS lab
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends chromium python3 python3-venv ca-certificates fonts-liberation \
+ && rm -rf /var/lib/apt/lists/*
+COPY requirements.lab.txt /opt/requirements.lab.txt
+RUN python3 -m venv /opt/browser-venv \
+ && /opt/browser-venv/bin/pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: --no-deps -r /opt/requirements.lab.txt \
+ && /opt/browser-venv/bin/pip check \
+ && mkdir -p /opt/evidence \
+ && dpkg-query -W > /opt/evidence/dpkg.tsv \
+ && /opt/browser-venv/bin/pip freeze > /opt/evidence/python.txt
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY app/ ./
+ENV HOME=/tmp TMPDIR=/tmp BL02_SDK_MODE=real BL02_WORKER_MODE=chromium \
+    LAB_PYTHON=/opt/browser-venv/bin/python LAB_CHROMIUM=/usr/bin/chromium \
+    PYTHONDONTWRITEBYTECODE=1
+USER 65532:65532
+ENTRYPOINT ["node","--test","browser-integration.test.mjs","browser-live/browser-live.test.mjs"]
