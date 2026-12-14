@@ -3,7 +3,7 @@
   "format": "managed-node-zip",
   "service": "api-gateway",
   "version": "0.8.0",
-  "sourceRevision": "94390eb47184816e64e356e328ecab114e88f853",
+  "sourceRevision": "7f69131ce976ad9d22ce354c72c9de968a280d22",
   "runtime": {
     "node": ">=22",
     "entrypoint": "src/hostinger-entry.mjs",
@@ -1144,8 +1144,8 @@
     },
     {
       "path": "src/saas-delegated-access-v2.mjs",
-      "bytes": 5441,
-      "sha256": "465ea60016569644299543e461d5c460a983f918079d3f0d094300f105b6497c"
+      "bytes": 7517,
+      "sha256": "81d062e5182f26580549cad2504c70fa73aaea4f38cdfcb45341f97035d9c15d"
     },
     {
       "path": "src/saas-delegated-access.mjs",
