@@ -1,0 +1,20 @@
+name: Hidden grant read-only preflight CI
+on:
+  push:
+    branches: [prepare/zuni-hidden-grant-preflight-20261214]
+    paths:
+      - 'apps/api-gateway/src/zuni-hidden-grant-preflight.mjs'
+      - 'apps/api-gateway/test/zuni-hidden-grant-preflight.test.mjs'
+      - '.github/workflows/zuni-hidden-grant-preflight-ci.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: [self-hosted, macOS, X64]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: node apps/api-gateway/scripts/link-local-dependencies.mjs
+      - run: node --test apps/api-gateway/test/zuni-hidden-grant-preflight.test.mjs apps/api-gateway/test/saas-delegated-access-v2.test.mjs

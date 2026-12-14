@@ -152,3 +152,27 @@ test("Zuni identity diagnostic checks only the authenticated tenant and subject,
   const other = await app.handleRequest({ url: "/v1/saas/access/delegated?productId=uni-juri&diagnostic=identity", headers: { "x-delegated-subject-ref": SUBJECT_REF } });
   assert.equal(other.status, 400);
 });
+
+test("Hidden preflight uses only authenticated tenant and existing unico principal, never authorizes", async () => {
+  const {createHash} = await import("node:crypto");
+  const tenantId = "component.tenant.acme";
+  const digest = createHash("sha256").update(tenantId + "\0unico\0" + SUBJECT_REF).digest("hex");
+  const principalId = "component.principal." + digest.slice(0,32);
+  let observed;
+  const app = createDelegatedSaasAccessApp({
+    authenticator:{authenticate:async()=>actor(["saas:access:delegate"])},
+    federatedPrincipal:{
+      resolveFederatedPrincipal:async()=>{throw Error("no writes")},
+      getFederatedPrincipal:async key=>key==="component.federated-principal."+digest
+        ? {tenantId,principalId,provider:"unico",externalSubjectHash:digest,status:"active"} : null,
+    },
+    saasAccess:{resolveActiveGrant:async()=>({resolved:false,reason:"access_grant_not_found"}),evaluateAccess:async()=>{throw Error("no authorization")}},
+    qualifyHiddenGrantContext:async input=>{observed=input;return {ready:false,reason:"membership_not_verified",writesExecuted:false};},
+  });
+  const result = await app.handleRequest({url:"/v1/saas/access/delegated?productId=zuni&diagnostic=identity",headers:{"x-delegated-subject-ref":SUBJECT_REF,"x-tenant-id":"other"}});
+  const body=JSON.parse(result.body);
+  assert.deepEqual(observed,{tenantId,principalId});
+  assert.equal(body.allowed,false);
+  assert.equal(body.hiddenGrantPreflight.reason,"membership_not_verified");
+  assert.equal(JSON.stringify(body).includes(principalId),false);
+});
