@@ -1,0 +1,44 @@
+name: ADA Zuni Hidden - approved pinned dispatch
+on:
+  push:
+    branches: [ada/dispatch-zuni-hidden-diagnostic-20261214]
+    paths: [".github/workflows/ada-zuni-hidden-approved-dispatch.yml"]
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: ada-zuni-hidden-approved-dispatch-20261214
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    if: github.run_attempt == 1 && github.repository == 'apidevelopers-digital/apidevelopers-platform'
+    runs-on: [self-hosted, macOS, X64]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7f69131ce976ad9d22ce354c72c9de968a280d22
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check immutable release and avoid duplicate dispatch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'NODE'
+          const base="https://api.github.com/repos/apidevelopers-digital/apidevelopers-platform";
+          const get=async(path)=>{const r=await fetch(base+path,{headers:{Authorization:"Bearer "+process.env.GITHUB_TOKEN,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}});if(!r.ok)throw new Error("preflight HTTP "+r.status);return r.json()};
+          const main=await get("/git/ref/heads/main");
+          const runtime=await get("/git/ref/heads/deploy/hostinger-gateway-runtime");
+          if(main.object.sha!=="7f69131ce976ad9d22ce354c72c9de968a280d22")throw new Error("main changed");
+          if(runtime.object.sha!=="c9b86f9f5fe22fe918b1cafdf2269fdbad1b9b95")throw new Error("runtime changed");
+          const runs=await get("/actions/workflows/api-gateway-runtime-publish-pinned.yml/runs?branch=main&event=workflow_dispatch&head_sha=7f69131ce976ad9d22ce354c72c9de968a280d22&per_page=20");
+          if(runs.total_count!==0)throw new Error("existing pinned dispatch; inspect prior run");
+          console.log("approved release and rollback baseline verified; no duplicate dispatch");
+          NODE
+      - name: Dispatch using existing institutional validator
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ADA_GATEWAY_RUNTIME_DISPATCH_PAYLOAD: '{"operation":"api_gateway_runtime_publish_pinned","expected_source_sha":"7f69131ce976ad9d22ce354c72c9de968a280d22","approval":"IGOR_APROVA_GATEWAY_RUNTIME_BRANCH_20260814","approved_by":"Igor","requested_via":"ada-chat"}'
+        run: node apps/api-gateway/scripts/ada-gateway-runtime-dispatch.mjs
