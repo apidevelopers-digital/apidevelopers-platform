@@ -3,7 +3,7 @@
   "format": "managed-node-zip",
   "service": "api-gateway",
   "version": "0.8.0",
-  "sourceRevision": "7f69131ce976ad9d22ce354c72c9de968a280d22",
+  "sourceRevision": "e40ee47760ab105a6d0db6d91b90a03f7eac776b",
   "runtime": {
     "node": ">=22",
     "entrypoint": "src/hostinger-entry.mjs",
@@ -1144,8 +1144,8 @@
     },
     {
       "path": "src/saas-delegated-access-v2.mjs",
-      "bytes": 7517,
-      "sha256": "81d062e5182f26580549cad2504c70fa73aaea4f38cdfcb45341f97035d9c15d"
+      "bytes": 8267,
+      "sha256": "81479720fa622d79a985a52db3725a1a43a1d585935dd9e258cfe3c78907c137"
     },
     {
       "path": "src/saas-delegated-access.mjs",
@@ -1209,8 +1209,8 @@
     },
     {
       "path": "src/saas-operational-http-composition.mjs",
-      "bytes": 7933,
-      "sha256": "7843c2f634723894a728f5e68af5707ef8611dc30fb99a6a59d5cd467bc45f6b"
+      "bytes": 8143,
+      "sha256": "d94f4d77fcd2e952e0bc6fcb8431e1ac8ef301264621d3f806fc9c7909bd233a"
     },
     {
       "path": "src/saas-provisioning.mjs",
@@ -1546,6 +1546,11 @@
       "path": "src/zuni-channel-binding-write-hostinger-wiring.mjs",
       "bytes": 2555,
       "sha256": "79ff978eab726cb06ea28bd4543174403141d5bcbc5dad4cbe7ab6e763dfb0e9"
+    },
+    {
+      "path": "src/zuni-hidden-grant-preflight.mjs",
+      "bytes": 3617,
+      "sha256": "e1f5941e1b58fbed3be11e474e6350b6b687883190b90cf4cbbc60ed93708c1e"
     },
     {
       "path": "vendor/apikey-core/package.json",

@@ -1,5 +1,6 @@
 import { createSaasAccessComposition } from "./saas-access-composition.mjs";
 import { createDelegatedSaasAccessApp } from "./saas-delegated-access-v2.mjs";
+import { qualifyHiddenGrant } from "./zuni-hidden-grant-preflight.mjs";
 import { createSaasProvisioningApp } from "./saas-provisioning.mjs";
 import { createZuniPreviewProvisioningApp } from "./saas-zuni-preview-provisioning.mjs";
 import { createZuniCommercialActivationPlanApp } from "./saas-zuni-commercial-activation-plan.mjs";
@@ -48,6 +49,7 @@ export function createSaasOperationalHttpComposition({
     authenticator,
     saasAccess: saasComposition.saasAccess,
     federatedPrincipal: saasComposition.federatedPrincipal,
+    qualifyHiddenGrantContext: async ({tenantId, principalId}) => qualifyHiddenGrant({state: await store.read(), tenantId, principalId}),
     ...(delegatedBindingSigner ? { bindingSigner: delegatedBindingSigner } : {}),
   });
   const unijuriAccessInventoryApp = createUniJuriAccessInventoryApp({ authenticator, store });
