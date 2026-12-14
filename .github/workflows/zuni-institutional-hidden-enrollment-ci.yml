@@ -1,0 +1,19 @@
+name: Zuni institutional Hidden enrollment candidate
+on:
+  push:
+    branches: [prepare/zuni-institutional-hidden-enrollment-20261214]
+    paths:
+      - 'apps/api-gateway/src/zuni-institutional-hidden-enrollment.mjs'
+      - 'apps/api-gateway/test/zuni-institutional-hidden-enrollment.test.mjs'
+      - '.github/workflows/zuni-institutional-hidden-enrollment-ci.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: [self-hosted, macOS, X64]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: node --test apps/api-gateway/test/zuni-institutional-hidden-enrollment.test.mjs
