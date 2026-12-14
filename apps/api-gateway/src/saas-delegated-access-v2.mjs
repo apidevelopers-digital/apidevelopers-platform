@@ -24,6 +24,7 @@ export function createDelegatedSaasAccessApp({
   saasAccess,
   federatedPrincipal,
   bindingSigner,
+  qualifyHiddenGrantContext,
   provider = "unico",
 } = {}) {
   if (typeof authenticator?.authenticate !== "function") {
@@ -119,8 +120,19 @@ export function createDelegatedSaasAccessApp({
             replyScopePresent: Boolean(active && Array.isArray(grant.grantedScopes) && grant.grantedScopes.includes("zuni:reply")),
           };
         }
+        // The optional preflight sees only the already authenticated tenant and derived subject.
+        let hiddenGrantPreflight;
+        if (identities.unico.principalActive && typeof qualifyHiddenGrantContext === "function") {
+          try {
+            const digest = createHash("sha256").update(`${tenantId}\0unico\0${subjectRef}`, "utf8").digest("hex");
+            hiddenGrantPreflight = await qualifyHiddenGrantContext({
+              tenantId, principalId: `component.principal.${digest.slice(0, 32)}`,
+            });
+          } catch { hiddenGrantPreflight = {ready:false, reason:"preflight_unavailable", writesExecuted:false}; }
+        }
         return jsonResponse(200, {
           allowed: false, diagnosticOnly: true, identities, writesExecuted: false,
+          ...(hiddenGrantPreflight ? {hiddenGrantPreflight} : {}),
         });
       }
 
