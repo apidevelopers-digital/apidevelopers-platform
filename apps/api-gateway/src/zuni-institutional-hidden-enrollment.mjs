@@ -100,7 +100,7 @@ export function planHiddenInstitutionalEnrollment({state,actor,tenantContext,pri
 export async function applyHiddenInstitutionalEnrollment({store,actor,tenantContext,principalId,channel,at,approval,expectedPlanHash,expectedRevision,writeEnabled=false}={}) {
   // Not wired into the running gateway. No invocation in production is authorized
   // by this source alone. Approval must bind the reviewed plan and exact revision.
-  if(writeEnabled!==true||approval!==HIDDEN_ENROLLMENT_APPROVAL||!/^\w{64}$/.test(expectedPlanHash??"")||!Number.isSafeInteger(expectedRevision))
+  if(writeEnabled!==true||approval!==HIDDEN_ENROLLMENT_APPROVAL||!/^[a-f0-9]{64}$/.test(expectedPlanHash??"")||!Number.isSafeInteger(expectedRevision))
     return denied("explicit_plan_approval_required");
   if(!validActor(actor,tenantContext?.tenantId))return denied("provisioning_authority_required");
   const state=await store.read();
@@ -121,7 +121,9 @@ export async function applyHiddenInstitutionalEnrollment({store,actor,tenantCont
 export function evaluateHiddenInstitutionalReply({state,tenantId,principalId,channel}={}) {
   // A dedicated institutional capability, not generic product access; no
   // fallback from a failed commercial grant. Call only with trusted context.
-  if(!state?.collections||!tenantId||!principalId||!channelEvidence(channel))return {allowed:false,reason:"verified_channel_context_required"};
+  const runtimeChannel = channel?.source==="authenticated-backend-registry" && channel.channel===CHANNEL && channel.provider==="meta" &&
+    numeric(channel.phoneNumberId) && numeric(channel.wabaId) && channel.uniquePhoneBinding===true;
+  if(!state?.collections||!tenantId||!principalId||!(channelEvidence(channel)||runtimeChannel))return {allowed:false,reason:"verified_channel_context_required"};
   const gs=rows(state,COLLECTION).filter(g=>g.tenantId===tenantId&&g.principalId===principalId&&g.channel===CHANNEL&&g.phoneNumberId===channel.phoneNumberId&&g.wabaId===channel.wabaId);
   if(gs.length!==1||!active(gs[0]))return {allowed:false,reason:"institutional_grant_missing_or_inactive"};
   const g=gs[0], t=get(state,"saas.tenants",tenantId), w=get(state,"saas.workspaces",g.workspaceId), u=get(state,"saas.users",g.userId), m=get(state,"saas.memberships",g.membershipId), r=get(state,"saas.roles",g.roleId);

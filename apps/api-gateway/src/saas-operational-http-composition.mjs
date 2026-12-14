@@ -1,5 +1,6 @@
 import { createSaasAccessComposition } from "./saas-access-composition.mjs";
 import { createDelegatedSaasAccessApp } from "./saas-delegated-access-v2.mjs";
+import { createHiddenInstitutionalAccessApp, HIDDEN_INSTITUTIONAL_ACCESS_PATH } from "./zuni-institutional-hidden-access-http.mjs";
 import { qualifyHiddenGrant } from "./zuni-hidden-grant-preflight.mjs";
 import { createSaasProvisioningApp } from "./saas-provisioning.mjs";
 import { createZuniPreviewProvisioningApp } from "./saas-zuni-preview-provisioning.mjs";
@@ -52,6 +53,7 @@ export function createSaasOperationalHttpComposition({
     qualifyHiddenGrantContext: async ({tenantId, principalId}) => qualifyHiddenGrant({state: await store.read(), tenantId, principalId}),
     ...(delegatedBindingSigner ? { bindingSigner: delegatedBindingSigner } : {}),
   });
+  const hiddenInstitutionalAccessApp=createHiddenInstitutionalAccessApp({authenticator,store,enabled:process.env.ZUNI_INSTITUTIONAL_HIDDEN_ACCESS_ENABLED==="true"});
   const unijuriAccessInventoryApp = createUniJuriAccessInventoryApp({ authenticator, store });
   const unijuriAccessApp = createUniJuriAccessHttpApp({
     authenticator,
@@ -126,6 +128,7 @@ export function createSaasOperationalHttpComposition({
   const wrappedApp = Object.freeze({
     async handleRequest(request = {}) {
       const pathname = pathnameOf(request.url);
+      if (pathname === HIDDEN_INSTITUTIONAL_ACCESS_PATH) return hiddenInstitutionalAccessApp.handleRequest(request);
       if (pathname === "/v1/saas/uni-juri/bootstrap") {
         return unijuriBootstrapApp.handleRequest(request);
       }

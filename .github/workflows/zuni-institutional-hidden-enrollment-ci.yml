@@ -5,6 +5,9 @@ on:
     paths:
       - 'apps/api-gateway/src/zuni-institutional-hidden-enrollment.mjs'
       - 'apps/api-gateway/test/zuni-institutional-hidden-enrollment.test.mjs'
+      - 'apps/api-gateway/src/zuni-institutional-hidden-access-http.mjs'
+      - 'apps/api-gateway/test/zuni-institutional-hidden-access-http.test.mjs'
+      - 'apps/api-gateway/src/saas-operational-http-composition.mjs'
       - '.github/workflows/zuni-institutional-hidden-enrollment-ci.yml'
 permissions:
   contents: read
@@ -16,4 +19,4 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - run: node --test apps/api-gateway/test/zuni-institutional-hidden-enrollment.test.mjs
+      - run: node --test apps/api-gateway/test/zuni-institutional-hidden-enrollment.test.mjs apps/api-gateway/test/zuni-institutional-hidden-access-http.test.mjs
