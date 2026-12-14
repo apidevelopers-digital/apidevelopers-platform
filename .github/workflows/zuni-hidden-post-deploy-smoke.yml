@@ -17,6 +17,7 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           const base="https://gateway.apidevelopers.digital";
+          // Hostinger confirmed runtime c046018d3a4b40a40fdc0042e3a02d7270db0693, source e40ee47760ab105a6d0db6d91b90a03f7eac776b.
           const opts={redirect:"error",signal:AbortSignal.timeout(15000)};
           const ready=await fetch(base+"/ready",opts);
           const data=await ready.json();
