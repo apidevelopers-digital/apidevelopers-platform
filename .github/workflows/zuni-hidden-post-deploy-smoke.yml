@@ -1,0 +1,30 @@
+name: Zuni Hidden gateway post-deploy smoke
+on:
+  push:
+    branches: [ada/dispatch-zuni-hidden-diagnostic-20261214]
+    paths: [".github/workflows/zuni-hidden-post-deploy-smoke.yml"]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: [self-hosted, macOS, X64]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify production persistence and diagnostic authentication
+        run: |
+          node --input-type=module <<'NODE'
+          const base="https://gateway.apidevelopers.digital";
+          const opts={redirect:"error",signal:AbortSignal.timeout(15000)};
+          const ready=await fetch(base+"/ready",opts);
+          const data=await ready.json();
+          const p=data.checks?.find(c=>c.name==="persistence");
+          const persistenceReady=p?.status==="ok"&&p?.code==="readable"&&p?.critical===true;
+          const diag=await fetch(base+"/v1/saas/access/delegated?productId=zuni&diagnostic=identity",opts);
+          const body=await diag.json();
+          const report={readyHttp:ready.status,ready:data.status==="ready",persistenceReady,diagnosticHttp:diag.status,anonymousDenied:diag.status===401&&body.allowed===false,authenticatedIdentityChecked:false,messagesSent:false};
+          console.log(JSON.stringify(report));
+          if(ready.status!==200||!report.ready||!persistenceReady||!report.anonymousDenied)process.exitCode=1;
+          NODE
