@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { authorize } from "@apidevelopers/auth-core";
 
 const DELEGATE_SCOPE = "saas:access:delegate";
@@ -88,6 +89,38 @@ export function createDelegatedSaasAccessApp({
         return jsonResponse(400, {
           allowed: false,
           reason: "product_context_required",
+        });
+      }
+
+      // Explicit, Zuni-only diagnostic: no creation of principals, no authorization fallback.
+      if (requestUrl.searchParams.get("diagnostic") === "identity") {
+        if (productId !== "zuni") return jsonResponse(400, { allowed: false, reason: "diagnostic_product_unsupported" });
+        if (typeof federatedPrincipal.getFederatedPrincipal !== "function") {
+          return jsonResponse(503, { allowed: false, reason: "diagnostic_unavailable" });
+        }
+        const identities = {};
+        for (const candidate of ["unico", "checkout-activation"]) {
+          const digest = createHash("sha256").update(`${tenantId}\0${candidate}\0${subjectRef}`, "utf8").digest("hex");
+          const existing = await federatedPrincipal.getFederatedPrincipal(`component.federated-principal.${digest}`);
+          const expectedId = `component.principal.${digest.slice(0, 32)}`;
+          const principalMatches = existing?.tenantId === tenantId && existing?.provider === candidate &&
+            existing?.externalSubjectHash === digest && existing?.principalId === expectedId &&
+            existing?.status === "active";
+          const resolution = principalMatches
+            ? await saasAccess.resolveActiveGrant({ tenantId, principalId: expectedId, productId })
+            : null;
+          const grant = resolution?.grant;
+          const active = resolution?.resolved === true && grant?.status === "active" &&
+            grant?.tenantId === tenantId && grant?.principalId === expectedId && grant?.productId === "zuni";
+          identities[candidate] = {
+            principalActive: Boolean(principalMatches),
+            grantActive: Boolean(active),
+            grantAmbiguous: resolution?.reason === "access_grant_ambiguous",
+            replyScopePresent: Boolean(active && Array.isArray(grant.grantedScopes) && grant.grantedScopes.includes("zuni:reply")),
+          };
+        }
+        return jsonResponse(200, {
+          allowed: false, diagnosticOnly: true, identities, writesExecuted: false,
         });
       }
 

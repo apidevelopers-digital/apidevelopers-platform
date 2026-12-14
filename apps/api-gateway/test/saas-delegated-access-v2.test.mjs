@@ -113,3 +113,42 @@ test("delegated SaaS v2 remains fail-closed without service delegation scope", a
   assert.equal(response.status, 403);
   assert.equal(JSON.parse(response.body).reason, "delegation_scope_forbidden");
 });
+
+
+test("Zuni identity diagnostic checks only the authenticated tenant and subject, never grants access or creates principals", async () => {
+  const { createHash } = await import("node:crypto");
+  const tenantId = "component.tenant.acme";
+  const digest = createHash("sha256").update(tenantId + "\0" + "checkout-activation" + "\0" + SUBJECT_REF).digest("hex");
+  const id = "component.principal." + digest.slice(0, 32);
+  const observed = [];
+  const app = createDelegatedSaasAccessApp({
+    authenticator: { authenticate: async () => actor(["saas:access:delegate"]) },
+    federatedPrincipal: {
+      resolveFederatedPrincipal: async () => { throw new Error("diagnostic must not write"); },
+      getFederatedPrincipal: async (key) => key === "component.federated-principal." + digest
+        ? { tenantId, provider: "checkout-activation", externalSubjectHash: digest, principalId: id, status: "active" } : null,
+    },
+    saasAccess: {
+      resolveActiveGrant: async (input) => {
+        observed.push(input);
+        return { resolved: true, grant: { tenantId, productId: "zuni", principalId: id, status: "active", grantedScopes: ["zuni:reply"] } };
+      },
+      evaluateAccess: async () => { throw new Error("diagnostic must not authorize"); },
+    },
+  });
+  const response = await app.handleRequest({
+    url: "/v1/saas/access/delegated?productId=zuni&diagnostic=identity",
+    headers: { "x-delegated-subject-ref": SUBJECT_REF, "x-tenant-id": "other" },
+  });
+  assert.equal(response.status, 200);
+  const body = JSON.parse(response.body);
+  assert.equal(body.allowed, false);
+  assert.equal(body.diagnosticOnly, true);
+  assert.equal(body.writesExecuted, false);
+  assert.equal(body.identities.unico.grantActive, false);
+  assert.equal(body.identities["checkout-activation"].replyScopePresent, true);
+  assert.deepEqual(observed, [{ tenantId, principalId: id, productId: "zuni" }]);
+  assert.equal(JSON.stringify(body).includes(id), false);
+  const other = await app.handleRequest({ url: "/v1/saas/access/delegated?productId=uni-juri&diagnostic=identity", headers: { "x-delegated-subject-ref": SUBJECT_REF } });
+  assert.equal(other.status, 400);
+});
