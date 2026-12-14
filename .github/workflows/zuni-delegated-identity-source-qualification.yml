@@ -1,0 +1,74 @@
+name: Zuni delegated identity source qualification
+on:
+  push:
+    branches: [diagnostic/zuni-delegated-identity-20261213]
+    paths: ['.github/workflows/zuni-delegated-identity-source-qualification.yml']
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: [self-hosted, macOS, X64]
+    timeout-minutes: 5
+    env:
+      STATE_FILE: ${{ secrets.API_GATEWAY_STATE_FILE || vars.API_GATEWAY_STATE_FILE }}
+      TENANT: ${{ secrets.API_GATEWAY_DELEGATED_TENANT_ID || vars.API_GATEWAY_DELEGATED_TENANT_ID }}
+      SUBJECT_REF: ${{ secrets.ZUNI_PREVIEW_SUBJECT_REF }}
+      SSH_HOST: ${{ secrets.ZUNI_PRODUCTION_SSH_HOST }}
+      SSH_PORT: ${{ secrets.ZUNI_PRODUCTION_SSH_PORT }}
+      SSH_USER: ${{ secrets.ZUNI_PRODUCTION_SSH_USER }}
+      SSH_PRIVATE_KEY: ${{ secrets.ZUNI_PRODUCTION_SSH_PRIVATE_KEY }}
+    steps:
+      - name: Qualify canonical sources and identity derivation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os,json,hashlib,pathlib,re
+          p=os.environ.get('STATE_FILE','').strip()
+          t=os.environ.get('TENANT','').strip()
+          s=os.environ.get('SUBJECT_REF','').strip().lower()
+          home=pathlib.PurePosixPath('/home/u242521810')
+          target=pathlib.PurePosixPath(p) if p else None
+          if target and not target.is_absolute(): target=home/target
+          synthetic='a'*64
+          def principal(tenant,provider,subject):
+              return hashlib.sha256((tenant+'\0'+provider+'\0'+subject).encode()).hexdigest()[:32]
+          report={'canonicalStateSourcePresent':bool(p),'canonicalTenantSourcePresent':bool(t),'previewSubjectRefPresent':bool(re.fullmatch('[a-f0-9]{64}',s)),'canonicalPathUnderAccount':bool(target and str(target).startswith(str(home)+'/')),'canonicalPathUsesDefault':bool(target and target==home/'.runtime/gateway-state.json'),'canonicalPathUnderGatewayDomain':bool(target and str(target).startswith(str(home/'domains/gateway.apidevelopers.digital')+'/')),'sshSourceAvailable':all(os.environ.get(k) for k in ['SSH_HOST','SSH_PORT','SSH_USER','SSH_PRIVATE_KEY']),'syntheticProviderIdentityMismatch':principal('tenant.synthetic','checkout-activation',synthetic)!=principal('tenant.synthetic','unico',synthetic),'remoteWrites':False,'secretsExposed':False}
+          print(json.dumps(report,sort_keys=True))
+          PY
+          if [ -z "$STATE_FILE" ] || [ -z "$TENANT" ] || [ -z "$SSH_HOST" ] || [ -z "$SSH_PRIVATE_KEY" ] || [ "$SSH_PORT" != 65002 ] || [ "$SSH_USER" != u242521810 ]; then
+            echo '{"canonicalRemoteInspectionExecuted":false,"reason":"required_source_unavailable"}'
+            exit 0
+          fi
+          umask 077
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$key"
+          unset SSH_PRIVATE_KEY
+          python3 -c 'import os,json; print(json.dumps({"path":os.environ["STATE_FILE"],"tenant":os.environ["TENANT"],"previewSubject":os.environ.get("SUBJECT_REF","")}))' | ssh -T -i "$key" -p "$SSH_PORT" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ClearAllForwardings=yes -o ControlMaster=no -o ControlPath=none -o ForwardAgent=no -o ConnectTimeout=12 "$SSH_USER@$SSH_HOST" 'python3 -c '"'"'
+          import sys,json,pathlib,hashlib,re
+          inp=json.load(sys.stdin)
+          home=pathlib.Path("/home/u242521810")
+          p=pathlib.Path(inp["path"])
+          if not p.is_absolute(): p=home/p
+          p=p.resolve()
+          out={"canonicalRemoteInspectionExecuted":True,"remoteWrites":False,"secretsExposed":False}
+          try:
+              if not str(p).startswith(str(home)+"/"): raise ValueError()
+              out["canonicalStatePresent"]=p.is_file()
+              if p.is_file() and p.stat().st_size<=64*1024*1024:
+                  data=json.loads(p.read_text())
+                  if data.get("format")!="apid.persistence.v1": raise ValueError()
+                  grants=[g for g in data["payload"]["collections"].get("saas.accessGrants",{}).values() if isinstance(g,dict) and g.get("productId")=="zuni" and g.get("tenantId")==inp["tenant"]]
+                  out["canonicalTenantZuniGrantCount"]=len(grants)
+                  active=[g for g in grants if g.get("status")=="active"]
+                  out["canonicalTenantActiveZuniGrantCount"]=len(active)
+                  s=inp.get("previewSubject","").strip().lower()
+                  if re.fullmatch("[a-f0-9]{64}",s):
+                      for provider in ["checkout-activation","unico"]:
+                          principal="component.principal."+hashlib.sha256((inp["tenant"]+"\0"+provider+"\0"+s).encode()).hexdigest()[:32]
+                          out[provider+"PreviewActiveGrantCount"]=sum(g.get("principalId")==principal for g in active)
+          except (OSError,ValueError,TypeError,KeyError,AttributeError):
+              out["inspectionFailed"]=True
+          print(json.dumps(out,sort_keys=True))
+          '"'"'
