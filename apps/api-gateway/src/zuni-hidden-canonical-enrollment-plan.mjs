@@ -31,3 +31,25 @@ export function planCanonicalHiddenEnrollment({state,actor,configuredTenantId,ve
  const payload={revision:state.revision,actorId:p.id,tenantId:configuredTenantId,principalId,workspaceId:enrollment.workspaceId,at,records};
  return Object.freeze({ok:true,reason:records.length?"canonical_enrollment_ready":"already_enrolled",...payload,planHash:digest(JSON.stringify(payload)),writesExecuted:false,chargeExecuted:false,messagesSent:false});
 }
+
+// Internal transactional primitive. No HTTP exposure; callers must provide
+// independently authenticated actor and server-verified subject/channel evidence.
+export async function applyCanonicalHiddenEnrollment({store,actor,configuredTenantId,verifiedSubjectRef,verifiedChannel,at,approval,expectedPlanHash,expectedRevision,writeEnabled=false}={}){
+ if(writeEnabled!==true||approval!=="IGOR_APROVA_VINCULO_INSTITUCIONAL_HIDDEN_V1"||typeof expectedPlanHash!=="string"||!/^[a-f0-9]{64}$/.test(expectedPlanHash)||!Number.isSafeInteger(expectedRevision))return deny("explicit_plan_approval_required");
+ if(typeof store?.read!=="function"||typeof store?.transaction!=="function")return deny("store_required");
+ const plan=planCanonicalHiddenEnrollment({state:await store.read(),actor,configuredTenantId,verifiedSubjectRef,verifiedChannel,at});
+ if(!plan.ok)return plan;
+ if(plan.planHash!==expectedPlanHash||plan.revision!==expectedRevision)return deny("approved_plan_changed");
+ if(!plan.records.length)return Object.freeze({...deny("already_enrolled"),ok:true});
+ try{
+  const committed=await store.transaction(tx=>{
+   for(const record of plan.records)tx.put(record.collection,record.id,record.value,{ifAbsent:true});
+   tx.put("saas.zuniInstitutionalEnrollmentAudit",plan.planHash,{action:"zuni.institutional.hidden.canonical.enrolled",actorId:plan.actorId,tenantId:plan.tenantId,workspaceId:plan.workspaceId,principalId:plan.principalId,planHash:plan.planHash,at,recordCount:plan.records.length,chargeExecuted:false,messagesSent:false},{ifAbsent:true});
+   return {recordCount:plan.records.length};
+  },{expectedRevision});
+  return Object.freeze({ok:true,reason:"enrolled",revision:committed.revision,recordCount:committed.result.recordCount,writesExecuted:true,chargeExecuted:false,messagesSent:false});
+ }catch{
+  // A storage failure after atomic rename can leave commit status uncertain.
+  return Object.freeze({ok:false,reason:"enrollment_transaction_requires_reconciliation",writesExecuted:null,chargeExecuted:false,messagesSent:false});
+ }
+}
