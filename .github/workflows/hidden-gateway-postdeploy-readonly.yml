@@ -24,6 +24,12 @@ jobs:
           const a=await fetch(origin+"/v1/saas/zuni/institutional/hidden/reply-access",{method:"POST",headers:{"content-type":"application/json"},body:"{}",redirect:"error",signal:AbortSignal.timeout(15000)});
           const v=await a.json().catch(()=>({}));
           const anonymousDenied=a.status===401&&v.allowed===false&&v.reason==="unauthorized"&&v.writesExecuted===false;
-          console.log(JSON.stringify({readyHttp:r.status,ready,persistenceReady,accessHttp:a.status,anonymousDenied,writesExecuted:false,messagesSent:false}));
+          const g=await fetch(origin+"/v1/saas/zuni/institutional/hidden/reply-access",{redirect:"error",signal:AbortSignal.timeout(15000)});
+          const q=await g.json().catch(()=>({}));
+          const w=await fetch(origin+"/v1/whoami",{redirect:"error",signal:AbortSignal.timeout(15000)});
+          const allowedCodes=new Set(["unauthorized","method_not_allowed","internal_error","not_found","institutional_access_unavailable","authentication_unavailable"]);
+          const code=x=>allowedCodes.has(x?.error)?x.error:allowedCodes.has(x?.reason)?x.reason:"unclassified";
+          const msg=String(v?.message??"");
+          console.log(JSON.stringify({readyHttp:r.status,ready,persistenceReady,accessHttp:a.status,anonymousDenied,postCode:code(v),getHttp:g.status,getCode:code(q),whoamiHttp:w.status,jsonResponse:a.headers.get("content-type")?.includes("application/json")===true,internalMessagePresent:!!msg,missingMethod:/is not a function/.test(msg),undefinedReference:/is not defined|Cannot read properties of undefined/.test(msg),writesExecuted:false,messagesSent:false}));
           if(!ready||!persistenceReady||!anonymousDenied)process.exit(1);
           NODE
