@@ -3,7 +3,7 @@
   "format": "managed-node-zip",
   "service": "api-gateway",
   "version": "0.8.0",
-  "sourceRevision": "eda269fb8f9ee97542797f8e94e041cf8d776721",
+  "sourceRevision": "f8480a9edf6003a2fbad3945cc440744dde0e0fe",
   "runtime": {
     "node": ">=22",
     "entrypoint": "src/hostinger-entry.mjs",
@@ -799,8 +799,8 @@
     },
     {
       "path": "src/operational-http-transport.mjs",
-      "bytes": 8317,
-      "sha256": "ae5a5fef8a3b5a450e55ce06f267306287c0439471929fa409137933c7b0aff4"
+      "bytes": 8463,
+      "sha256": "59f9338f67fd49701528b598088885777e60d06090f5d36048d2e5b3423a1abb"
     },
     {
       "path": "src/operational-http.mjs",
