@@ -164,3 +164,33 @@ test("transport reads pre-materialized request bodies from managed adapters", as
   assert.equal(calls[0].url, "/v1/web-agent/conversations");
   assert.deepEqual(JSON.parse(calls[0].body), { message: "olá" });
 });
+
+test("managed adapter with broken async iterator still reads bounded body and preserves Hidden auth denial", async () => {
+  const { EventEmitter } = await import("node:events");
+  const { createHiddenInstitutionalAccessApp, HIDDEN_INSTITUTIONAL_ACCESS_PATH } = await import("../src/zuni-institutional-hidden-access-http.mjs");
+  let authCalls=0, storeReads=0;
+  const app=createHiddenInstitutionalAccessApp({
+    authenticator:{async authenticate(){authCalls++;return null;}},
+    store:{async read(){storeReads++;throw Error("must not read");}},
+    enabled:false,
+  });
+  const server=createOperationalHttpServer({app,maxBodyBytes:1024});
+  const listener=server.listeners("request")[0];
+  async function invoke(chunks){
+    const req=Object.assign(new EventEmitter(),{
+      method:"POST",url:HIDDEN_INSTITUTIONAL_ACCESS_PATH,headers:{"content-type":"application/json"},
+      [Symbol.asyncIterator](){throw new TypeError("request is not async iterable");},
+    });
+    const res={writeHead(status,headers){this.status=status;this.headers=headers;},end(body){this.body=body;}};
+    const pending=listener(req,res);
+    for(const chunk of chunks)req.emit("data",Buffer.from(chunk));
+    req.emit("end");
+    await pending;
+    return res;
+  }
+  const denied=await invoke(["{","}"]);
+  assert.equal(denied.status,401);assert.equal(JSON.parse(denied.body).reason,"unauthorized");
+  assert.equal(authCalls,1);assert.equal(storeReads,0);
+  const oversized=await invoke(["x".repeat(1025)]);
+  assert.equal(oversized.status,413);assert.equal(authCalls,1);assert.equal(storeReads,0);
+});
