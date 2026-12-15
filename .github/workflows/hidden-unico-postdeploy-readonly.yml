@@ -20,7 +20,7 @@ jobs:
           const health=await get("/health");
           const status=await get("/operator/v1/whatsapp/control/hidden/manual-status");
           const j=await status.json().catch(()=>({}));
-          const denied=status.status===401&&j.error==="operator_session_required";
-          console.log(JSON.stringify({healthHttp:health.status,hiddenStatusHttp:status.status,anonymousDenied:denied,writesExecuted:false,messagesSent:false}));
+          const denied=status.status===401&&["operator_auth_required","operator_session_required"].includes(j.error)&&j.ok===false;
+          console.log(JSON.stringify({healthHttp:health.status,hiddenStatusHttp:status.status,anonymousDenied:denied,authLayer:j.error==="operator_auth_required"?"multichannel_outer":j.error==="operator_session_required"?"hidden_session":"unexpected",writesExecuted:false,messagesSent:false}));
           if(!health.ok||!denied)process.exit(1);
           NODE
