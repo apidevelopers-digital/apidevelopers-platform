@@ -18,7 +18,17 @@ const active = x => x?.status === "active";
 const numeric = v => /^[0-9]{5,32}$/.test(v);
 const denied = reason => Object.freeze({ok:false,reason,writesExecuted:false,chargeExecuted:false,messagesSent:false});
 const matches = (a,b,keys) => keys.every(k => JSON.stringify(a?.[k])===JSON.stringify(b?.[k]));
-function validActor(actor, tenantId) {
+// Administrative enrollment is restricted to the canonical institution and a
+// real administrator identity obtained by the internal authenticated caller.
+export function isHiddenEnrollmentAdministrator(actor) {
+  const p=actor?.principal;
+  return actor?.role==="admin" && Boolean(clean(p?.id)) && p?.status==="active" &&
+    Array.isArray(p.scopes) && p.scopes.length===1 && p.scopes[0]==="admin:*";
+}
+function validActor(actor, tenantId, tenantContext, administrative=false) {
+  if(administrative===true) return isHiddenEnrollmentAdministrator(actor) &&
+    tenantContext?.source==="verified-institutional-tenant" &&
+    tenantContext.slug==="apidevelopers-digital" && tenantContext.tenantId===tenantId;
   return Boolean(clean(actor?.principal?.id) && actor.principal.tenantId===tenantId &&
     actor.principal.status==="active" && Array.isArray(actor.principal.scopes) &&
     actor.principal.scopes.includes("saas:provision"));
@@ -31,10 +41,10 @@ function channelEvidence(e) {
 function fieldCheck(existing, expected, keys) {
   return !existing || matches(existing,expected,keys);
 }
-export function planHiddenInstitutionalEnrollment({state,actor,tenantContext,principalId,channel,at}={}) {
+export function planHiddenInstitutionalEnrollment({state,actor,tenantContext,principalId,channel,at,administrative=false}={}) {
   try {
     const tenantId=tenantContext?.tenantId;
-    if(!state?.collections || !Number.isSafeInteger(state.revision) || !validActor(actor,tenantId))
+    if(!state?.collections || !Number.isSafeInteger(state.revision) || !validActor(actor,tenantId,tenantContext,administrative))
       return denied("provisioning_authority_required");
     if(tenantContext?.source!=="verified-institutional-tenant" || !tenantContext.organizationId)
       return denied("verified_tenant_required");
@@ -44,6 +54,7 @@ export function planHiddenInstitutionalEnrollment({state,actor,tenantContext,pri
     if(principals.length!==1||!active(principals[0]))return denied("operator_principal_not_active");
     const tenant=createTenant({tenantId,organizationId:tenantContext.organizationId,slug:tenantContext.slug,displayName:tenantContext.displayName,status:"active",createdAt:at});
     const tenantOld=get(state,"saas.tenants",tenantId);
+    if(administrative===true && (!tenantOld || !active(tenantOld)))return denied("canonical_active_tenant_required");
     if(!fieldCheck(tenantOld,tenant,["tenantId","organizationId","slug","status"]))return denied("tenant_conflict");
     if(rows(state,"saas.tenants").some(t=>t.slug===tenant.slug&&t.tenantId!==tenantId))return denied("tenant_slug_conflict");
     const workspaceId=createWorkspaceId(tenant.slug,"raiden-hidden");

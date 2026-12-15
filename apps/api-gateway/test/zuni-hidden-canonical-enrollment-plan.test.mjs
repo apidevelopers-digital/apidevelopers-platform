@@ -85,3 +85,47 @@ test("real Gateway authenticator and durable key lifecycle enforce canonical Hid
   assert.equal(stored.includes(provisioner.secret),false);
  }finally{await rm(dir,{recursive:true,force:true})}
 });
+
+test("authenticated existing administrator can plan and apply only canonical Hidden enrollment without a provisioner credential",async()=>{
+ const {mkdtemp,rm,readFile}=await import("node:fs/promises");
+ const {tmpdir}=await import("node:os");
+ const {join}=await import("node:path");
+ const {createOperationalGateway}=await import("../src/operational-composition.mjs");
+ const {createHiddenAdministrativeEnrollment}=await import("../src/zuni-hidden-administrative-enrollment.mjs");
+ const dir=await mkdtemp(join(tmpdir(),"hidden-admin-test-"));
+ const adminKey="synthetic-admin-test-only-".repeat(3);
+ try{
+  const gateway=createOperationalGateway({stateFilePath:join(dir,"state.json"),adminKey});
+  const store=gateway.store;
+  await store.transaction(tx=>{for(const [collection,records] of Object.entries(state().collections))for(const [id,value] of Object.entries(records))tx.put(collection,id,value,{ifAbsent:true})});
+  const before=await store.read();
+  const now="2026-12-15T06:00:00.000Z";
+  const headers={authorization:"Bearer "+adminKey};
+  const goodContext=Object.freeze({});
+  let evidenceCalls=0;
+  const deps={authenticator:gateway.authenticator,store,configuredTenantId:tenantId,clock:()=>now,verifyEvidence:async context=>{
+   evidenceCalls++;return context===goodContext?{sessionVerified:true,operatorVerified:true,verifiedSubjectRef:input.verifiedSubjectRef,verifiedChannel:{...verifiedChannel,ok:true,writesExecuted:false,messagesSent:false}}:null;
+  }};
+  const service=createHiddenAdministrativeEnrollment({...deps,writeEnabled:true});
+  assert.equal((await service.plan({headers:{},evidenceContext:goodContext})).reason,"institutional_administrator_required");
+  assert.equal(evidenceCalls,0);
+  assert.equal((await service.plan({headers,evidenceContext:{...input}})).reason,"verified_operator_and_provider_required");
+  const p=await service.plan({headers,evidenceContext:goodContext});
+  assert.equal(p.ok,true);assert.equal(p.recordCount,6);assert.equal(p.records,undefined);
+  assert.deepEqual(await store.read(),before);
+  const args={headers,evidenceContext:goodContext,at:p.at,approval:"IGOR_APROVA_VINCULO_INSTITUCIONAL_HIDDEN_V1",expectedPlanHash:p.planHash,expectedRevision:p.revision};
+  assert.equal((await createHiddenAdministrativeEnrollment(deps).apply(args)).ok,false);
+  for(const patch of [{headers:{}},{evidenceContext:{}},{approval:"wrong"},{expectedRevision:p.revision+1},{at:"2026-12-15T05:00:00.000Z"}])assert.equal((await service.apply({...args,...patch})).ok,false);
+  assert.deepEqual(await store.read(),before);
+  const wrongTenant=createHiddenAdministrativeEnrollment({...deps,configuredTenantId:"component.tenant.other",writeEnabled:true});
+  assert.equal((await wrongTenant.plan({headers,evidenceContext:goodContext})).ok,false);
+  const result=await service.apply(args);assert.equal(result.ok,true);assert.equal(result.recordCount,6);
+  const after=await store.read();assert.equal(after.revision,before.revision+1);
+  assert.equal(after.collections.api_keys,undefined);
+  assert.equal(after.collections["saas.subscriptions"],undefined);
+  assert.equal(after.collections["saas.accessGrants"],undefined);
+  assert.deepEqual(after.collections["saas.federatedPrincipals"].legacy,before.collections["saas.federatedPrincipals"].legacy);
+  assert.equal((await service.apply(args)).ok,false);
+  assert.equal((await readFile(join(dir,"state.json"),"utf8")).includes(adminKey),false);
+ }finally{await rm(dir,{recursive:true,force:true})}
+});
