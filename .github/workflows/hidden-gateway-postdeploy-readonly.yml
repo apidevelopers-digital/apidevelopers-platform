@@ -33,3 +33,5 @@ jobs:
           console.log(JSON.stringify({readyHttp:r.status,ready,persistenceReady,accessHttp:a.status,anonymousDenied,postCode:code(v),getHttp:g.status,getCode:code(q),whoamiHttp:w.status,jsonResponse:a.headers.get("content-type")?.includes("application/json")===true,internalMessagePresent:!!msg,missingMethod:/is not a function/.test(msg),undefinedReference:/is not defined|Cannot read properties of undefined/.test(msg),writesExecuted:false,messagesSent:false}));
           if(!ready||!persistenceReady||!anonymousDenied)process.exit(1);
           NODE
+
+# Postdeploy validation for authorized HTTP fix f8480a9edf6003a2fbad3945cc440744dde0e0fe
