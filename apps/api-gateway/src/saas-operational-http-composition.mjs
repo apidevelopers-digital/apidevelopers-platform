@@ -53,7 +53,7 @@ export function createSaasOperationalHttpComposition({
     qualifyHiddenGrantContext: async ({tenantId, principalId}) => qualifyHiddenGrant({state: await store.read(), tenantId, principalId}),
     ...(delegatedBindingSigner ? { bindingSigner: delegatedBindingSigner } : {}),
   });
-  const hiddenInstitutionalAccessApp=createHiddenInstitutionalAccessApp({authenticator,store,enabled:process.env.ZUNI_INSTITUTIONAL_HIDDEN_ACCESS_ENABLED==="true"});
+  const hiddenInstitutionalAccessApp=createHiddenInstitutionalAccessApp({authenticator,store,enabled:process.env.ZUNI_INSTITUTIONAL_HIDDEN_ACCESS_ENABLED==="true",institutionalTenantId:process.env.API_GATEWAY_OPERATOR_TENANT_ID});
   const unijuriAccessInventoryApp = createUniJuriAccessInventoryApp({ authenticator, store });
   const unijuriAccessApp = createUniJuriAccessHttpApp({
     authenticator,
