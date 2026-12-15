@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { createTenant, createWorkspace, createWorkspaceId } from "../../../packages/contracts/src/saas-tenancy.mjs";
-import { createSaasUser, createRole, createMembership, assertMembershipRoleBinding, assertRolePermission } from "../../../packages/contracts/src/saas-membership.mjs";
+import { createTenant, createWorkspace, createWorkspaceId, createSaasUser, createRole, createMembership, assertMembershipRoleBinding, assertRolePermission } from "@apidevelopers/contracts";
 
 // A first-class, non-commercial institutional enrollment for an existing backend
 // channel. This is NOT a fallback for SaaS access. It is deliberately not wired to
