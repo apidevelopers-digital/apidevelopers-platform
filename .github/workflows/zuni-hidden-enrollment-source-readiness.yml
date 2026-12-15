@@ -1,0 +1,40 @@
+name: Zuni Hidden enrollment source readiness
+on:
+  push:
+    branches: [diagnostic/zuni-hidden-enrollment-source-20261214]
+    paths: ['.github/workflows/zuni-hidden-enrollment-source-readiness.yml']
+permissions:
+  contents: read
+jobs:
+  readiness:
+    runs-on: [self-hosted, macOS, X64]
+    timeout-minutes: 5
+    env:
+      PROVISIONING_KEY: ${{ secrets.API_GATEWAY_PROVISIONING_KEY }}
+      DELEGATED_TENANT: ${{ secrets.API_GATEWAY_DELEGATED_TENANT_ID || vars.API_GATEWAY_DELEGATED_TENANT_ID }}
+      OPERATOR_TENANT: ${{ secrets.API_GATEWAY_OPERATOR_TENANT_ID || vars.API_GATEWAY_OPERATOR_TENANT_ID }}
+    steps:
+      - name: Report source availability only
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os,json,re
+          provision=os.environ.get("PROVISIONING_KEY","")
+          delegated=os.environ.get("DELEGATED_TENANT","").strip()
+          operator=os.environ.get("OPERATOR_TENANT","").strip()
+          pattern=r"component\.tenant\.[a-z0-9]+(?:[._:-][a-z0-9]+)*"
+          evidence={
+            "provisioningKeyPresent":bool(provision),
+            "provisioningKeyLengthOk":len(provision)>=32,
+            "delegatedTenantSourcePresent":bool(delegated),
+            "delegatedTenantCanonicalFormat":bool(re.fullmatch(pattern,delegated)),
+            "operatorTenantSourcePresent":bool(operator),
+            "operatorTenantCanonicalFormat":bool(re.fullmatch(pattern,operator)),
+            "tenantSourcesMatch":bool(delegated and operator and delegated==operator),
+            "runtimeCredentialVerified":False,
+            "writesExecuted":False,
+            "secretsExposed":False
+          }
+          print(json.dumps(evidence,separators=(",",":")))
+          PY
