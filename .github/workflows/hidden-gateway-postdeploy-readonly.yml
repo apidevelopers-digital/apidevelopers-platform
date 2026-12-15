@@ -1,0 +1,26 @@
+name: Hidden Gateway postdeploy readonly smoke
+on:
+  push:
+    branches: [diagnostic/hidden-gateway-postdeploy-20261214]
+    paths: ['.github/workflows/hidden-gateway-postdeploy-readonly.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: [self-hosted, macOS, X64]
+    timeout-minutes: 5
+    steps:
+      - name: Check public readiness and persistence
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const origin="https://gateway.apidevelopers.digital";
+          const r=await fetch(origin+"/ready",{redirect:"error",signal:AbortSignal.timeout(15000)});
+          const j=await r.json();
+          const p=(j.checks??[]).find(x=>x.name==="persistence");
+          const ready=r.ok&&j.service==="api-gateway"&&j.status==="ready";
+          const persistenceReady=p?.critical===true&&p?.status==="ok"&&p?.code==="readable";
+          console.log(JSON.stringify({readyHttp:r.status,ready,persistenceReady,writesExecuted:false,messagesSent:false}));
+          if(!ready||!persistenceReady)process.exit(1);
+          NODE
