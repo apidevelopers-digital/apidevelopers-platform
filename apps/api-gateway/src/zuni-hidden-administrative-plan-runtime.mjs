@@ -16,10 +16,10 @@ export function createHiddenAdministrativePlanRuntime({
   if (typeof gateway?.authenticator?.authenticate !== "function" ||
       typeof gateway?.store?.read !== "function" ||
       typeof getAuthenticatedOperatorSession !== "function" ||
-      typeof verifyExistingProvider !== "function" ||
+      (verifyExistingProvider !== undefined && typeof verifyExistingProvider !== "function") ||
       typeof now !== "function") throw new TypeError("Trusted Hidden runtime dependencies required");
   const verify = createHiddenEnrollmentEvidenceVerifier({
-    expectedOperatorEmail, verifyProvider: () => verifyExistingProvider(), fetchImpl, now,
+    expectedOperatorEmail, ...(verifyExistingProvider ? {verifyProvider: () => verifyExistingProvider()} : {}), fetchImpl, now,
   });
   const service = createHiddenAdministrativeEnrollment({
     authenticator: gateway.authenticator,

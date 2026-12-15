@@ -74,3 +74,23 @@ test("Hidden read-only runtime uses existing authenticator, server session and p
     assert.equal(await readFile(path,"utf8"),before);
   } finally {await rm(dir,{recursive:true,force:true});}
 });
+
+test("default provider transport uses the same verified session, exact fixed backend path, and fails closed",async()=>{
+ const {createHiddenEnrollmentEvidenceVerifier}=await import("../src/zuni-hidden-enrollment-evidence-verifier.mjs");
+ const token="uj1.synthetic.signature", email="operator@example.invalid", time=Date.parse("2026-12-15T06:00:00Z");
+ const urls=["https://unico.sitedauni.com/operator/v1/session/me","https://unico.sitedauni.com/operator/v1/whatsapp/control/hidden/enrollment-evidence"];
+ let calls=[],providerStatus=200,redirected=false,channel="HIDDEN";
+ const verify=createHiddenEnrollmentEvidenceVerifier({expectedOperatorEmail:email,now:()=>time,
+  fetchImpl:async(url,opt)=>{
+   calls.push(url);assert.ok(urls.includes(url));assert.equal(opt.method,"GET");
+   assert.equal(opt.headers.authorization,"Bearer "+token);assert.equal(opt.redirect,"error");assert.equal(opt.cache,"no-store");
+   if(url===urls[0])return {ok:true,status:200,url,json:async()=>({ok:true,operator:{email},expiresAt:new Date(time+120000).toISOString(),release:"uni-janela-backend-session-v1",secretsExposed:false})};
+   return {ok:providerStatus===200,status:providerStatus,url,redirected,json:async()=>({ok:true,source:"verified-existing-backend-registry",channel,provider:"meta",providerVerified:true,uniquePhoneBinding:true,phoneNumberId:"123456789",wabaId:"987654321",writesExecuted:false,messagesSent:false,secretsExposed:false})};
+  }});
+ const evidence=await verify({sessionToken:token});assert.equal(evidence.sessionVerified,true);assert.equal(evidence.verifiedChannel.channel,"HIDDEN");assert.deepEqual(calls,urls);
+ assert.doesNotMatch(JSON.stringify(evidence),/synthetic\\.signature|operator@example\\.invalid/);
+ providerStatus=423;assert.equal(await verify({sessionToken:token}),null);
+ providerStatus=200;redirected=true;assert.equal(await verify({sessionToken:token}),null);
+ redirected=false;channel="6610";assert.equal(await verify({sessionToken:token}),null);
+ calls=[];assert.equal(await verify({sessionToken:"invalid"}),null);assert.deepEqual(calls,[]);
+});

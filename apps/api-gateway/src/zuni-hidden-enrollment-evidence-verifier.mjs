@@ -1,6 +1,7 @@
 import {createHash} from "node:crypto";
 
 const SESSION_URL="https://unico.sitedauni.com/operator/v1/session/me";
+const PROVIDER_URL="https://unico.sitedauni.com/operator/v1/whatsapp/control/hidden/enrollment-evidence";
 const clean=v=>typeof v==="string"?v.trim():"";
 const digits=v=>typeof v==="string"&&/^[0-9]{5,32}$/.test(v);
 
@@ -10,8 +11,13 @@ const digits=v=>typeof v==="string"&&/^[0-9]{5,32}$/.test(v);
 // The provider verifier is bound by the server to the existing installed
 // Hidden registry and live Meta GET checks, not to request-supplied evidence.
 export function createHiddenEnrollmentEvidenceVerifier({expectedOperatorEmail,verifyProvider,fetchImpl=globalThis.fetch,now=Date.now}={}){
+ const readProvider=verifyProvider??(async token=>{
+  const response=await fetchImpl(PROVIDER_URL,{method:"GET",headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(65000)});
+  if(response?.ok!==true||response.status!==200||response.redirected===true||(response.url&&response.url!==PROVIDER_URL))return null;
+  return response.json();
+ });
  const expected=clean(expectedOperatorEmail).toLowerCase();
- if(!expected.includes("@")||typeof verifyProvider!=="function"||typeof fetchImpl!=="function"||typeof now!=="function")
+ if(!expected.includes("@")||typeof readProvider!=="function"||typeof fetchImpl!=="function"||typeof now!=="function")
   throw new TypeError("Hidden evidence dependencies required");
  return async function verifyEvidence(context){
   try{
@@ -25,7 +31,7 @@ export function createHiddenEnrollmentEvidenceVerifier({expectedOperatorEmail,ve
    const email=clean(session?.operator?.email).toLowerCase(),expires=Date.parse(session?.expiresAt);
    if(session?.ok!==true||session.release!=="uni-janela-backend-session-v1"||session.secretsExposed!==false||email!==expected||
       !Number.isFinite(expires)||expires<=now()||expires-now()>43260000)return null;
-   const e=await verifyProvider();
+   const e=await readProvider(token);
    if(e?.ok!==true||e.source!=="verified-existing-backend-registry"||e.channel!=="HIDDEN"||e.provider!=="meta"||
       e.providerVerified!==true||e.uniquePhoneBinding!==true||!digits(e.phoneNumberId)||!digits(e.wabaId)||
       e.writesExecuted!==false||e.messagesSent!==false||e.secretsExposed!==false||expires<=now())return null;
