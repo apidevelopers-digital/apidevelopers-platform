@@ -85,3 +85,74 @@ test("real Gateway authenticator and durable key lifecycle enforce canonical Hid
   assert.equal(stored.includes(provisioner.secret),false);
  }finally{await rm(dir,{recursive:true,force:true})}
 });
+
+test("authenticated existing administrator can plan and apply only canonical Hidden enrollment without a provisioner credential",async()=>{
+ const {mkdtemp,rm,readFile}=await import("node:fs/promises");
+ const {tmpdir}=await import("node:os");
+ const {join}=await import("node:path");
+ const {createOperationalGateway}=await import("../src/operational-composition.mjs");
+ const {createHiddenAdministrativeEnrollment}=await import("../src/zuni-hidden-administrative-enrollment.mjs");
+ const dir=await mkdtemp(join(tmpdir(),"hidden-admin-test-"));
+ const adminKey="synthetic-admin-test-only-".repeat(3);
+ try{
+  const gateway=createOperationalGateway({stateFilePath:join(dir,"state.json"),adminKey});
+  const store=gateway.store;
+  await store.transaction(tx=>{for(const [collection,records] of Object.entries(state().collections))for(const [id,value] of Object.entries(records))tx.put(collection,id,value,{ifAbsent:true})});
+  const before=await store.read();
+  const now="2026-12-15T06:00:00.000Z";
+  const headers={authorization:"Bearer "+adminKey};
+  const goodContext=Object.freeze({});
+  let evidenceCalls=0;
+  const deps={authenticator:gateway.authenticator,store,configuredTenantId:tenantId,clock:()=>now,verifyEvidence:async context=>{
+   evidenceCalls++;return context===goodContext?{sessionVerified:true,operatorVerified:true,verifiedSubjectRef:input.verifiedSubjectRef,verifiedChannel:{...verifiedChannel,ok:true,writesExecuted:false,messagesSent:false,secretsExposed:false}}:null;
+  }};
+  const service=createHiddenAdministrativeEnrollment({...deps,writeEnabled:true});
+  assert.equal((await service.plan({headers:{},evidenceContext:goodContext})).reason,"institutional_administrator_required");
+  assert.equal(evidenceCalls,0);
+  assert.equal((await service.plan({headers,evidenceContext:{...input}})).reason,"verified_operator_and_provider_required");
+  const p=await service.plan({headers,evidenceContext:goodContext});
+  assert.equal(p.ok,true);assert.equal(p.recordCount,6);assert.equal(p.records,undefined);
+  assert.deepEqual(await store.read(),before);
+  const args={headers,evidenceContext:goodContext,at:p.at,approval:"IGOR_APROVA_VINCULO_INSTITUCIONAL_HIDDEN_V1",expectedPlanHash:p.planHash,expectedRevision:p.revision};
+  assert.equal((await createHiddenAdministrativeEnrollment(deps).apply(args)).ok,false);
+  for(const patch of [{headers:{}},{evidenceContext:{}},{approval:"wrong"},{expectedRevision:p.revision+1},{at:"2026-12-15T05:00:00.000Z"}])assert.equal((await service.apply({...args,...patch})).ok,false);
+  assert.deepEqual(await store.read(),before);
+  const wrongTenant=createHiddenAdministrativeEnrollment({...deps,configuredTenantId:"component.tenant.other",writeEnabled:true});
+  assert.equal((await wrongTenant.plan({headers,evidenceContext:goodContext})).ok,false);
+  const result=await service.apply(args);assert.equal(result.ok,true);assert.equal(result.recordCount,6);
+  const after=await store.read();assert.equal(after.revision,before.revision+1);
+  assert.equal(after.collections.api_keys,undefined);
+  assert.equal(after.collections["saas.subscriptions"],undefined);
+  assert.equal(after.collections["saas.accessGrants"],undefined);
+  assert.deepEqual(after.collections["saas.federatedPrincipals"].legacy,before.collections["saas.federatedPrincipals"].legacy);
+  assert.equal((await service.apply(args)).ok,false);
+  assert.equal((await readFile(join(dir,"state.json"),"utf8")).includes(adminKey),false);
+ }finally{await rm(dir,{recursive:true,force:true})}
+});
+
+test("Hidden evidence adapter uses the existing Unico session endpoint and live provider verifier, never caller-supplied identity",async()=>{
+ const {createHash}=await import("node:crypto");
+ const {createHiddenEnrollmentEvidenceVerifier}=await import("../src/zuni-hidden-enrollment-evidence-verifier.mjs");
+ const now=Date.parse("2026-12-15T06:00:00.000Z");
+ const email="admin@example.invalid",token="uj1.synthetic.signature";
+ const session={ok:true,operator:{email},expiresAt:new Date(now+60000).toISOString(),release:"uni-janela-backend-session-v1",secretsExposed:false};
+ let response={ok:true,status:200,json:async()=>session},provider={...verifiedChannel,ok:true,writesExecuted:false,messagesSent:false,secretsExposed:false},calls=0,reads=0,time=now;
+ const verify=createHiddenEnrollmentEvidenceVerifier({expectedOperatorEmail:email,now:()=>time,
+  fetchImpl:async(url,opts)=>{calls++;assert.equal(url,"https://unico.sitedauni.com/operator/v1/session/me");assert.equal(opts.method,"GET");assert.equal(opts.redirect,"error");assert.equal(opts.cache,"no-store");assert.equal(opts.headers.authorization,"Bearer "+token);return response;},
+  verifyProvider:async()=>{reads++;return provider;}});
+ assert.equal(await verify({sessionToken:token,verifiedSubjectRef:input.verifiedSubjectRef}),null);
+ assert.equal(await verify({sessionToken:"invalid"}),null);assert.equal(calls,0);
+ const valid=await verify({sessionToken:token});
+ assert.equal(valid.verifiedSubjectRef,createHash("sha256").update(email).digest("hex"));
+ assert.equal(valid.verifiedChannel.channel,"HIDDEN");assert.equal(reads,1);
+ assert.doesNotMatch(JSON.stringify(valid),/synthetic.signature|admin@example.invalid/);
+ for(const patch of [{status:401},{redirected:true},{url:"https://example.invalid"},{json:async()=>({...session,operator:{email:"other@example.invalid"}})},{json:async()=>({...session,expiresAt:new Date(now-1).toISOString()})},{json:async()=>({...session,secretsExposed:true})}]){
+  response={ok:true,status:200,json:async()=>session,...patch};assert.equal(await verify({sessionToken:token}),null);
+ }
+ assert.equal(reads,1);
+ response={ok:true,status:200,json:async()=>session};
+ provider={...provider,channel:"6610"};assert.equal(await verify({sessionToken:token}),null);
+ provider={...verifiedChannel,ok:true,writesExecuted:false,messagesSent:false,secretsExposed:false};
+ time=now+60001;assert.equal(await verify({sessionToken:token}),null);
+ time=now;assert.ok(await verify({sessionToken:token}));
+});
