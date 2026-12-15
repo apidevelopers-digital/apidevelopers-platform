@@ -3,7 +3,7 @@
   "format": "managed-node-zip",
   "service": "api-gateway",
   "version": "0.8.0",
-  "sourceRevision": "f8480a9edf6003a2fbad3945cc440744dde0e0fe",
+  "sourceRevision": "a37ab3b60720488b116613631c6675d2b2d2145a",
   "runtime": {
     "node": ">=22",
     "entrypoint": "src/hostinger-entry.mjs",
@@ -1374,8 +1374,8 @@
     },
     {
       "path": "src/trust-face-access-durable-runtime-transform.mjs",
-      "bytes": 7155,
-      "sha256": "f4a4601ad2b872e3f30eafe940d369e81be84d24da16b34d95c83c39236eea98"
+      "bytes": 7297,
+      "sha256": "fd42cb62add13fc1a43a813abb3af8809a7ca22b5d742231c018aaa3b0dd24b2"
     },
     {
       "path": "src/trust-face-access-durable-service.mjs",
