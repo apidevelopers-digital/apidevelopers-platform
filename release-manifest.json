@@ -3,7 +3,7 @@
   "format": "managed-node-zip",
   "service": "api-gateway",
   "version": "0.8.0",
-  "sourceRevision": "f35e0e718b65d586e5a102fa3d72d809d9a063f3",
+  "sourceRevision": "eda269fb8f9ee97542797f8e94e041cf8d776721",
   "runtime": {
     "node": ">=22",
     "entrypoint": "src/hostinger-entry.mjs",
@@ -1209,8 +1209,8 @@
     },
     {
       "path": "src/saas-operational-http-composition.mjs",
-      "bytes": 8558,
-      "sha256": "f1294c7216e67888d2298e157ca7fdb9d4bfcddfbbc70ad8288ad81f74b6771e"
+      "bytes": 8623,
+      "sha256": "7037118fcd74902fd64f54355732bf3b721d82175cbe35d7a58c1b738deafa0c"
     },
     {
       "path": "src/saas-provisioning.mjs",
@@ -1548,14 +1548,19 @@
       "sha256": "79ff978eab726cb06ea28bd4543174403141d5bcbc5dad4cbe7ab6e763dfb0e9"
     },
     {
+      "path": "src/zuni-hidden-canonical-enrollment-plan.mjs",
+      "bytes": 5442,
+      "sha256": "5919e6f013c5a806340bf7161cc38cb1721d9d390aaddb4d71031c58cb1e2b81"
+    },
+    {
       "path": "src/zuni-hidden-grant-preflight.mjs",
       "bytes": 3617,
       "sha256": "e1f5941e1b58fbed3be11e474e6350b6b687883190b90cf4cbbc60ed93708c1e"
     },
     {
       "path": "src/zuni-institutional-hidden-access-http.mjs",
-      "bytes": 3241,
-      "sha256": "7ec759836b331a3ffeb6623113255a9f7795d71b2d75497702daeabeb5f76194"
+      "bytes": 3673,
+      "sha256": "f209b31139dd8848a0c502413988321d174324568074696de96aa22f12c0ff43"
     },
     {
       "path": "src/zuni-institutional-hidden-enrollment.mjs",
