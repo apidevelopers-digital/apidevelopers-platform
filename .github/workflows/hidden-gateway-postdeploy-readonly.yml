@@ -21,6 +21,9 @@ jobs:
           const p=(j.checks??[]).find(x=>x.name==="persistence");
           const ready=r.ok&&j.service==="api-gateway"&&j.status==="ready";
           const persistenceReady=p?.critical===true&&p?.status==="ok"&&p?.code==="readable";
-          console.log(JSON.stringify({readyHttp:r.status,ready,persistenceReady,writesExecuted:false,messagesSent:false}));
-          if(!ready||!persistenceReady)process.exit(1);
+          const a=await fetch(origin+"/v1/saas/zuni/institutional/hidden/reply-access",{method:"POST",headers:{"content-type":"application/json"},body:"{}",redirect:"error",signal:AbortSignal.timeout(15000)});
+          const v=await a.json().catch(()=>({}));
+          const anonymousDenied=a.status===401&&v.allowed===false&&v.reason==="unauthorized"&&v.writesExecuted===false;
+          console.log(JSON.stringify({readyHttp:r.status,ready,persistenceReady,accessHttp:a.status,anonymousDenied,writesExecuted:false,messagesSent:false}));
+          if(!ready||!persistenceReady||!anonymousDenied)process.exit(1);
           NODE
