@@ -1,0 +1,26 @@
+name: Hidden Unico postdeploy readonly smoke
+on:
+  push:
+    branches: [diagnostic/hidden-gateway-postdeploy-20261214]
+    paths: ['.github/workflows/hidden-unico-postdeploy-readonly.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: [self-hosted, macOS, X64]
+    timeout-minutes: 5
+    steps:
+      - name: Verify health and anonymous denial
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const origin="https://unico.sitedauni.com";
+          const get=path=>fetch(origin+path,{redirect:"error",signal:AbortSignal.timeout(15000)});
+          const health=await get("/health");
+          const status=await get("/operator/v1/whatsapp/control/hidden/manual-status");
+          const j=await status.json().catch(()=>({}));
+          const denied=status.status===401&&j.error==="operator_session_required";
+          console.log(JSON.stringify({healthHttp:health.status,hiddenStatusHttp:status.status,anonymousDenied:denied,writesExecuted:false,messagesSent:false}));
+          if(!health.ok||!denied)process.exit(1);
+          NODE
