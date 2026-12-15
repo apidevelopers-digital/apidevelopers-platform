@@ -1,8 +1,10 @@
 name: Zuni institutional Hidden enrollment candidate
 on:
   push:
-    branches: [prepare/zuni-institutional-hidden-enrollment-20261214]
+    branches: [prepare/zuni-institutional-hidden-enrollment-20261214, prepare/zuni-hidden-canonical-access-20261215]
     paths:
+      - 'apps/api-gateway/src/zuni-hidden-canonical-enrollment-plan.mjs'
+      - 'apps/api-gateway/test/zuni-hidden-canonical-enrollment-plan.test.mjs'
       - 'apps/api-gateway/src/zuni-institutional-hidden-enrollment.mjs'
       - 'apps/api-gateway/test/zuni-institutional-hidden-enrollment.test.mjs'
       - 'apps/api-gateway/src/zuni-institutional-hidden-access-http.mjs'
@@ -20,4 +22,4 @@ jobs:
         with:
           persist-credentials: false
       - run: node apps/api-gateway/scripts/link-local-dependencies.mjs
-      - run: node --test apps/api-gateway/test/zuni-institutional-hidden-enrollment.test.mjs apps/api-gateway/test/zuni-institutional-hidden-access-http.test.mjs
+      - run: node --test apps/api-gateway/test/zuni-institutional-hidden-enrollment.test.mjs apps/api-gateway/test/zuni-institutional-hidden-access-http.test.mjs apps/api-gateway/test/zuni-hidden-canonical-enrollment-plan.test.mjs
