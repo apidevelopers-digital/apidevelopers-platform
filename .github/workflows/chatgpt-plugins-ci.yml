@@ -56,3 +56,8 @@ jobs:
             test/plugin-routes-isolated.test.mjs \
             test/plugin-aware-app.test.mjs \
             test/server-plugins.test.mjs
+
+      - name: Run uni.desk unit tests
+        working-directory: apps/chatgpt-plugins/unidesk
+        shell: bash
+        run: node --test *.test.mjs

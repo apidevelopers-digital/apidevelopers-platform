@@ -1,0 +1,22 @@
+ARG BUILD_BASE
+ARG RUNTIME_BASE
+
+FROM ${BUILD_BASE} AS dependencies
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+FROM ${RUNTIME_BASE} AS runtime
+WORKDIR /app
+
+COPY --from=dependencies /app/node_modules ./node_modules
+COPY package.json package-lock.json ./
+COPY server.mjs runtime.mjs keycloak-auth.mjs ./
+COPY mcp-http.mjs mcp-tools.mjs mission-engine.mjs ./
+
+USER 65532:65532
+EXPOSE 8787
+CMD ["server.mjs"]
+
+FROM runtime AS tests
+COPY *.test.mjs sdk-smoke.integration.mjs ./
