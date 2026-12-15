@@ -104,18 +104,12 @@ function createDiagnostics({
   });
 }
 
-async function readBody(request) {
-  if (!{ POST: true, PUT: true, PATCH: true }[String(request.method ?? "GET").toUpperCase()]) {
-    return undefined;
-  }
-
-  const chunks = [];
-  for await (const chunk of request) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  }
-
-  return Buffer.concat(chunks).toString("utf8");
-}
+const TRUST_POST_PATHS = new Set([
+  "/v1/trust/face-access/register/options",
+  "/v1/trust/face-access/register/verify",
+  "/v1/trust/face-access/authenticate/options",
+  "/v1/trust/face-access/authenticate/verify",
+]);
 
 function parseJsonObject(raw) {
   if (raw === undefined || String(raw).trim() === "") return {};
@@ -152,9 +146,16 @@ async function handleTrustFaceAccessRequest({ request, trustFaceAccess, diagnost
     });
   }
 
-  if (!trustFaceAccess || method !== "POST") return undefined;
+  // This is an app-layer wrapper, not a Node IncomingMessage handler.
+  // Only our own routes may consume the already materialized request body.
+  if (!trustFaceAccess || method !== "POST" || !TRUST_POST_PATHS.has(pathname)) return undefined;
 
-  const body = parseJsonObject(await readBody(request));
+  let body;
+  try {
+    body = parseJsonObject(request.body);
+  } catch {
+    return jsonResponse(400, { error: "invalid_json_body" });
+  }
 
   if (pathname === "/v1/trust/face-access/register/options") {
     return jsonResponse(200, await trustFaceAccess.createRegistrationOptions(body));

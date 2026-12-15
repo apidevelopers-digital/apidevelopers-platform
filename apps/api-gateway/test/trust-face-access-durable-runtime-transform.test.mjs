@@ -147,3 +147,45 @@ test("Trust Face Access durable runtime resolves domain root from Hostinger hbui
     "/home/u242521810/domains/gateway.apidevelopers.digital/public_html/.trust-face-access-durable-preview",
   );
 });
+
+test("enabled Trust Face wrapper preserves real Hidden authorization boundary on materialized POST", async () => {
+  const {createHiddenInstitutionalAccessApp,HIDDEN_INSTITUTIONAL_ACCESS_PATH}=await import("../src/zuni-institutional-hidden-access-http.mjs");
+  let authCalls=0;
+  const app=createHiddenInstitutionalAccessApp({authenticator:{async authenticate(){authCalls++;return null;}},store:{async read(){throw Error("unexpected store read");}},enabled:false});
+  const runtime={enabled:true,trustFaceAccess:{status(){return {status:"durable_preview"};}}};
+  const wrap=gateway=>attachTrustFaceAccessDurablePreviewToGateway({gateway,runtime,env:{},cwd:"/runtime"});
+  const gateway=wrap(wrap({app}));
+  const res=await gateway.app.handleRequest({method:"POST",url:HIDDEN_INSTITUTIONAL_ACCESS_PATH,headers:{},body:"{}"});
+  assert.equal(res.status,401);
+  assert.equal(JSON.parse(res.body).reason,"unauthorized");
+  assert.equal(authCalls,1);
+});
+
+test("enabled Trust Face wrapper passes unrelated POSTs through untouched even if JSON is invalid", async () => {
+  const calls=[];
+  const gateway=attachTrustFaceAccessDurablePreviewToGateway({
+    gateway:{app:{handleRequest(request){calls.push(request);return {status:202,body:"{}"};}}},
+    runtime:{enabled:true,trustFaceAccess:{}},env:{},cwd:"/runtime",
+  });
+  for(const url of ["/v1/saas/provision","/v1/trust/face-access/unknown","/v1/plugins/juri/call"]){
+    const req={method:"POST",url,body:"not json"};
+    assert.equal((await gateway.app.handleRequest(req)).status,202);
+    assert.equal(calls.at(-1),req);
+  }
+});
+
+test("enabled Trust Face consumes materialized JSON only on its four exact POST routes", async () => {
+  const calls=[];
+  const methods=["createRegistrationOptions","verifyRegistrationPreview","createAuthenticationOptions","verifyAuthenticationPreview"];
+  const trustFaceAccess=Object.fromEntries(methods.map(method=>[method,async body=>{calls.push({method,body});return {ok:true};}]));
+  const gateway=attachTrustFaceAccessDurablePreviewToGateway({gateway:{app:{handleRequest(){throw Error("unexpected delegation");}}},runtime:{enabled:true,trustFaceAccess},env:{},cwd:"/runtime"});
+  const paths=["register/options","register/verify","authenticate/options","authenticate/verify"];
+  for(let i=0;i<paths.length;i++){
+    const res=await gateway.app.handleRequest({method:"POST",url:"/v1/trust/face-access/"+paths[i],body:JSON.stringify({test:i})});
+    assert.equal(res.status,200);
+    assert.deepEqual(calls.at(-1),{method:methods[i],body:{test:i}});
+  }
+  const bad=await gateway.app.handleRequest({method:"POST",url:"/v1/trust/face-access/register/options",body:"not json"});
+  assert.equal(bad.status,400);
+  assert.equal(calls.length,4);
+});
