@@ -46,7 +46,7 @@ export async function applyCanonicalHiddenEnrollment({store,actor,configuredTena
  try{
   const committed=await store.transaction(tx=>{
    for(const record of plan.records)tx.put(record.collection,record.id,record.value,{ifAbsent:true});
-   tx.put("saas.zuniInstitutionalEnrollmentAudit",plan.planHash,{action:"zuni.institutional.hidden.canonical.enrolled",actorId:plan.actorId,tenantId:plan.tenantId,workspaceId:plan.workspaceId,principalId:plan.principalId,planHash:plan.planHash,at,recordCount:plan.records.length,chargeExecuted:false,messagesSent:false},{ifAbsent:true});
+   tx.put("saas.zuniInstitutionalEnrollmentAudit",plan.planHash,{action:"zuni.institutional.hidden.canonical.enrolled",actorId:plan.actorId,authority:plan.authority,tenantId:plan.tenantId,workspaceId:plan.workspaceId,principalId:plan.principalId,planHash:plan.planHash,at,recordCount:plan.records.length,chargeExecuted:false,messagesSent:false},{ifAbsent:true});
    return {recordCount:plan.records.length};
   },{expectedRevision});
   return Object.freeze({ok:true,reason:"enrolled",revision:committed.revision,recordCount:committed.result.recordCount,writesExecuted:true,chargeExecuted:false,messagesSent:false});

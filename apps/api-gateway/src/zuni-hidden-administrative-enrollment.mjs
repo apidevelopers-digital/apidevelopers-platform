@@ -15,7 +15,7 @@ export function createHiddenAdministrativeEnrollment({authenticator,store,config
   if(!isHiddenEnrollmentAdministrator(actor))return deny("institutional_administrator_required");
   const evidence=await verifyEvidence(evidenceContext);
   if(evidence?.sessionVerified!==true||evidence?.operatorVerified!==true||!hex(evidence.verifiedSubjectRef)||
-     evidence?.verifiedChannel?.ok!==true||evidence.verifiedChannel.writesExecuted!==false||evidence.verifiedChannel.messagesSent!==false)
+     evidence?.verifiedChannel?.ok!==true||evidence.verifiedChannel.writesExecuted!==false||evidence.verifiedChannel.messagesSent!==false||evidence.verifiedChannel.secretsExposed!==false)
     return deny("verified_operator_and_provider_required");
   return {ok:true,actor,configuredTenantId,verifiedSubjectRef:evidence.verifiedSubjectRef,verifiedChannel:evidence.verifiedChannel,administrative:true};
  }
@@ -32,6 +32,8 @@ export function createHiddenAdministrativeEnrollment({authenticator,store,config
    if(!Number.isFinite(age)||age<0||age>600000)return deny("approved_plan_expired");
    try{
     const ctx=await resolve({headers,evidenceContext});if(!ctx.ok)return ctx;
+    const verifiedAge=Date.parse(clock())-Date.parse(at);
+    if(!Number.isFinite(verifiedAge)||verifiedAge<0||verifiedAge>600000)return deny("approved_plan_expired");
     return Object.freeze({...await applyCanonicalHiddenEnrollment({...ctx,store,at,approval,expectedPlanHash,expectedRevision,writeEnabled:true}),secretsExposed:false});
    }catch{return deny("administrative_enrollment_unavailable")}
   }

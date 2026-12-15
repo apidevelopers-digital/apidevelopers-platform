@@ -104,7 +104,7 @@ test("authenticated existing administrator can plan and apply only canonical Hid
   const goodContext=Object.freeze({});
   let evidenceCalls=0;
   const deps={authenticator:gateway.authenticator,store,configuredTenantId:tenantId,clock:()=>now,verifyEvidence:async context=>{
-   evidenceCalls++;return context===goodContext?{sessionVerified:true,operatorVerified:true,verifiedSubjectRef:input.verifiedSubjectRef,verifiedChannel:{...verifiedChannel,ok:true,writesExecuted:false,messagesSent:false}}:null;
+   evidenceCalls++;return context===goodContext?{sessionVerified:true,operatorVerified:true,verifiedSubjectRef:input.verifiedSubjectRef,verifiedChannel:{...verifiedChannel,ok:true,writesExecuted:false,messagesSent:false,secretsExposed:false}}:null;
   }};
   const service=createHiddenAdministrativeEnrollment({...deps,writeEnabled:true});
   assert.equal((await service.plan({headers:{},evidenceContext:goodContext})).reason,"institutional_administrator_required");
@@ -128,4 +128,31 @@ test("authenticated existing administrator can plan and apply only canonical Hid
   assert.equal((await service.apply(args)).ok,false);
   assert.equal((await readFile(join(dir,"state.json"),"utf8")).includes(adminKey),false);
  }finally{await rm(dir,{recursive:true,force:true})}
+});
+
+test("Hidden evidence adapter uses the existing Unico session endpoint and live provider verifier, never caller-supplied identity",async()=>{
+ const {createHash}=await import("node:crypto");
+ const {createHiddenEnrollmentEvidenceVerifier}=await import("../src/zuni-hidden-enrollment-evidence-verifier.mjs");
+ const now=Date.parse("2026-12-15T06:00:00.000Z");
+ const email="admin@example.invalid",token="uj1.synthetic.signature";
+ const session={ok:true,operator:{email},expiresAt:new Date(now+60000).toISOString(),release:"uni-janela-backend-session-v1",secretsExposed:false};
+ let response={ok:true,status:200,json:async()=>session},provider={...verifiedChannel,ok:true,writesExecuted:false,messagesSent:false,secretsExposed:false},calls=0,reads=0,time=now;
+ const verify=createHiddenEnrollmentEvidenceVerifier({expectedOperatorEmail:email,now:()=>time,
+  fetchImpl:async(url,opts)=>{calls++;assert.equal(url,"https://unico.sitedauni.com/operator/v1/session/me");assert.equal(opts.method,"GET");assert.equal(opts.redirect,"error");assert.equal(opts.cache,"no-store");assert.equal(opts.headers.authorization,"Bearer "+token);return response;},
+  verifyProvider:async()=>{reads++;return provider;}});
+ assert.equal(await verify({sessionToken:token,verifiedSubjectRef:input.verifiedSubjectRef}),null);
+ assert.equal(await verify({sessionToken:"invalid"}),null);assert.equal(calls,0);
+ const valid=await verify({sessionToken:token});
+ assert.equal(valid.verifiedSubjectRef,createHash("sha256").update(email).digest("hex"));
+ assert.equal(valid.verifiedChannel.channel,"HIDDEN");assert.equal(reads,1);
+ assert.doesNotMatch(JSON.stringify(valid),/synthetic.signature|admin@example.invalid/);
+ for(const patch of [{status:401},{redirected:true},{url:"https://example.invalid"},{json:async()=>({...session,operator:{email:"other@example.invalid"}})},{json:async()=>({...session,expiresAt:new Date(now-1).toISOString()})},{json:async()=>({...session,secretsExposed:true})}]){
+  response={ok:true,status:200,json:async()=>session,...patch};assert.equal(await verify({sessionToken:token}),null);
+ }
+ assert.equal(reads,1);
+ response={ok:true,status:200,json:async()=>session};
+ provider={...provider,channel:"6610"};assert.equal(await verify({sessionToken:token}),null);
+ provider={...verifiedChannel,ok:true,writesExecuted:false,messagesSent:false,secretsExposed:false};
+ time=now+60001;assert.equal(await verify({sessionToken:token}),null);
+ time=now;assert.ok(await verify({sessionToken:token}));
 });
