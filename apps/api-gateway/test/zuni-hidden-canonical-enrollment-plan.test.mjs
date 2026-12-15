@@ -51,3 +51,37 @@ test("canonical identity and grant commit atomically in temporary persistence; s
   assert.deepEqual(await store.read(),after);
  }finally{await rm(dir,{recursive:true,force:true})}
 });
+
+test("real Gateway authenticator and durable key lifecycle enforce canonical Hidden scope in isolated persistence",async()=>{
+ const {mkdtemp,rm,readFile}=await import("node:fs/promises");
+ const {tmpdir}=await import("node:os");
+ const {join}=await import("node:path");
+ const {createOperationalGateway}=await import("../src/operational-composition.mjs");
+ const {createHiddenInstitutionalAccessApp,HIDDEN_INSTITUTIONAL_ACCESS_PATH}=await import("../src/zuni-institutional-hidden-access-http.mjs");
+ const dir=await mkdtemp(join(tmpdir(),"zuni-canonical-auth-test-"));
+ const stateFilePath=join(dir,"state.json");
+ try{
+  const gateway=createOperationalGateway({stateFilePath});
+  const store=gateway.store;
+  await store.transaction(tx=>{for(const [collection,records] of Object.entries(state().collections))for(const [id,value] of Object.entries(records))tx.put(collection,id,value,{ifAbsent:true})});
+  const provisioner=await gateway.apiKeyLifecycle.issueApiKey({tenantId,name:"Synthetic provisioner",scopes:["saas:provision"]});
+  const access=await gateway.apiKeyLifecycle.issueApiKey({tenantId,name:"Synthetic Hidden access",scopes:["saas:zuni:hidden:access"]});
+  const auth=async secret=>gateway.authenticator.authenticate({"x-tenant-id":tenantId,authorization:"Bearer "+secret});
+  const realActor=await auth(provisioner.secret);
+  const args={...input,actor:realActor,store};
+  const p=plan({...args,state:await store.read()});assert.equal(p.ok,true);
+  assert.equal((await apply({...args,writeEnabled:true,approval:"IGOR_APROVA_VINCULO_INSTITUCIONAL_HIDDEN_V1",expectedPlanHash:p.planHash,expectedRevision:p.revision})).ok,true);
+  const app=createHiddenInstitutionalAccessApp({authenticator:gateway.authenticator,store,enabled:true,institutionalTenantId:tenantId});
+  const call=(secret,tenant=tenantId,subject=input.verifiedSubjectRef)=>app.handleRequest({method:"POST",url:HIDDEN_INSTITUTIONAL_ACCESS_PATH,headers:{"x-tenant-id":tenant,authorization:"Bearer "+secret,"x-delegated-subject-ref":subject},body:JSON.stringify({channel:"HIDDEN",phoneNumberId:verifiedChannel.phoneNumberId,wabaId:verifiedChannel.wabaId})});
+  assert.equal((await call(access.secret)).status,200);
+  assert.equal((await call(provisioner.secret)).status,403);
+  assert.equal((await call(access.secret,"component.tenant.other")).status,401);
+  assert.equal((await call(access.secret+"invalid")).status,401);
+  assert.equal((await call(access.secret,tenantId,"c".repeat(64))).status,403);
+  await gateway.apiKeyLifecycle.revokeApiKey({tenantId,apiKeyId:access.apiKey.id,reason:"synthetic_test_complete"});
+  assert.equal((await call(access.secret)).status,401);
+  const stored=await readFile(stateFilePath,"utf8");
+  assert.equal(stored.includes(access.secret),false);
+  assert.equal(stored.includes(provisioner.secret),false);
+ }finally{await rm(dir,{recursive:true,force:true})}
+});
