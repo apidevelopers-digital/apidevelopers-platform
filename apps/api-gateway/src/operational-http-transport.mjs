@@ -76,6 +76,12 @@ async function readRequestBody(request, maxBodyBytes) {
     return materializeRequestBodyValue(request.body, maxBodyBytes);
   }
 
+  // Managed hosting adapters may expose an unusable async-iterator shim.
+  // Prefer the standard IncomingMessage event contract when available.
+  if (typeof request?.on === "function" && typeof request?.once === "function") {
+    return readEventedRequestBody(request, maxBodyBytes);
+  }
+
   if (typeof request?.[Symbol.asyncIterator] === "function") {
     const chunks = [];
     let size = 0;
@@ -92,10 +98,6 @@ async function readRequestBody(request, maxBodyBytes) {
     }
 
     return chunks.length > 0 ? Buffer.concat(chunks).toString("utf8") : undefined;
-  }
-
-  if (typeof request?.on === "function" && typeof request?.once === "function") {
-    return readEventedRequestBody(request, maxBodyBytes);
   }
 
   throw new OperationalTransportError("request_body_unreadable", 400);
