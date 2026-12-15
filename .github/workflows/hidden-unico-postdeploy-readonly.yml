@@ -24,3 +24,5 @@ jobs:
           console.log(JSON.stringify({healthHttp:health.status,hiddenStatusHttp:status.status,anonymousDenied:denied,authLayer:j.error==="operator_auth_required"?"multichannel_outer":j.error==="operator_session_required"?"hidden_session":"unexpected",writesExecuted:false,messagesSent:false}));
           if(!health.ok||!denied)process.exit(1);
           NODE
+
+# Read-only smoke for Unico release 0713d67eb2d3cca593f2f1f6c611363e777b7b1c
