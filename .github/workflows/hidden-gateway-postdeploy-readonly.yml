@@ -35,3 +35,5 @@ jobs:
           NODE
 
 # Postdeploy validation for authorized HTTP fix f8480a9edf6003a2fbad3945cc440744dde0e0fe
+
+# Postdeploy validation for authorized Trust Face isolation a37ab3b60720488b116613631c6675d2b2d2145a
