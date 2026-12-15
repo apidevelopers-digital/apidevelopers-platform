@@ -31,7 +31,11 @@ jobs:
           const code=x=>allowedCodes.has(x?.error)?x.error:allowedCodes.has(x?.reason)?x.reason:"unclassified";
           const msg=String(v?.message??"");
           console.log(JSON.stringify({readyHttp:r.status,ready,persistenceReady,accessHttp:a.status,anonymousDenied,postCode:code(v),getHttp:g.status,getCode:code(q),whoamiHttp:w.status,jsonResponse:a.headers.get("content-type")?.includes("application/json")===true,internalMessagePresent:!!msg,missingMethod:/is not a function/.test(msg),undefinedReference:/is not defined|Cannot read properties of undefined/.test(msg),writesExecuted:false,messagesSent:false}));
-          if(!ready||!persistenceReady||!anonymousDenied)process.exit(1);
+          const trust=await fetch(origin+"/v1/trust/face-access/status",{redirect:"error",signal:AbortSignal.timeout(15000)});
+          const t=await trust.json().catch(()=>({}));
+          const trustReady=trust.status===200&&t.service==="trust-face-access"&&t.diagnostics?.transformAttached===true;
+          console.log(JSON.stringify({trustHttp:trust.status,trustReady,durableRuntimeEnabled:t.diagnostics?.durableRuntimeEnabled===true,writesExecuted:false,messagesSent:false}));
+          if(!ready||!persistenceReady||!anonymousDenied||g.status!==405||w.status!==401||!trustReady)process.exit(1);
           NODE
 
 # Postdeploy validation for authorized HTTP fix f8480a9edf6003a2fbad3945cc440744dde0e0fe
