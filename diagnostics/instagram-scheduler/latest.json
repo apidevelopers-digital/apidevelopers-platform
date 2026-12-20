@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-19T16:01:06Z",
+  "generated_at": "2026-12-20T16:17:19Z",
   "workflow": "Instagram Stories Scheduler",
-  "run_id": "50508165282",
-  "run_number": "44",
+  "run_id": "50649118981",
+  "run_number": "45",
   "run_attempt": "1",
   "commit_sha": "a37ab3b60720488b116613631c6675d2b2d2145a",
-  "target_date": "2026-12-19",
+  "target_date": "2026-12-20",
   "dry_run": "false",
   "plan_url": "https://sitedauni.com/assets/campanhas/_instagram_scheduler/plano_stories_recorrente_20261116_20261122.json",
   "exit_code": "0",
-  "log_tail": "{\"event\":\"instagram_scheduler_job_finished\",\"ok\":true,\"targetDate\":\"2026-12-19\",\"dryRun\":false,\"planned\":0,\"published\":0,\"failedCount\":0,\"succeededCount\":0,\"logPath\":\"artifacts/instagram-stories-scheduler-logs/2026-12-19.json\"}"
+  "log_tail": "{\"event\":\"instagram_scheduler_job_finished\",\"ok\":true,\"targetDate\":\"2026-12-20\",\"dryRun\":false,\"planned\":0,\"published\":0,\"failedCount\":0,\"succeededCount\":0,\"logPath\":\"artifacts/instagram-stories-scheduler-logs/2026-12-20.json\"}"
 }
